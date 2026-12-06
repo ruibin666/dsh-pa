@@ -1,6 +1,6 @@
 {
   "name": "@personal-agent/activity",
-  "version": "0.3.51",
+  "version": "0.3.52",
   "private": true,
   "type": "module",
   "description": "Personal Agent Bot 第一层活动统一接线（聚合多源当前态、持久化历史活动流与统一动作分发）",

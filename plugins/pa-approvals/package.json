@@ -1,6 +1,6 @@
 {
   "name": "@personal-agent/approvals",
-  "version": "0.3.51",
+  "version": "0.3.52",
   "private": true,
   "type": "module",
   "description": "高危动作审批与快照恢复",

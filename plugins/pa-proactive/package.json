@@ -1,6 +1,6 @@
 {
   "name": "@personal-agent/proactive",
-  "version": "0.3.51",
+  "version": "0.3.52",
   "private": true,
   "type": "module",
   "description": "主动性与事项追踪（跟进清单 + 派发规则）",

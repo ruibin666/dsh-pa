@@ -1,6 +1,6 @@
 {
   "name": "@personal-agent/gateway",
-  "version": "0.3.51",
+  "version": "0.3.52",
   "private": true,
   "type": "module",
   "description": "HTTP/SSE 总机与鉴权",

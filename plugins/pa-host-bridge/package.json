@@ -1,6 +1,6 @@
 {
   "name": "@personal-agent/host-bridge",
-  "version": "0.3.51",
+  "version": "0.3.52",
   "private": true,
   "type": "module",
   "description": "Personal Agent thin host bridge plugin for DSH (sidecar discovery and gateway port binding)",
@@ -24,7 +24,7 @@
     "check": "node --check src/plugin.js && node --check src/bridge.js && node --check src/desktop-task-executor.js"
   },
   "dependencies": {
-    "@personal-agent/client": "0.3.51"
+    "@personal-agent/client": "0.3.52"
   },
   "license": "MIT",
   "author": "dsh-pa Contributors",

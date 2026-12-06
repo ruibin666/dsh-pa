@@ -2,6 +2,16 @@
 
 All notable changes to `dsh-pa` are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.52] - 2026-12-06
+
+### Fixed
+- **Windows discovery compatibility**: skipped POSIX `stat.mode & 0o077` bitmask checks on `win32` in `pa-client/src/discovery.js` while preserving symlink rejection via `lstat`, file size bounds, and live `/health` verification.
+- **Windows & Linux CLI discovery and hidden spawn**: added cross-platform `dsh` CLI path resolution (`resources/`, `dsh.cmd`/`dsh.exe`, `LOCALAPPDATA`, `ProgramFiles`, `/opt`, `/usr/lib`, `~/.local/share`, and `PATH` fallback), `shell: true` for Windows `.cmd`/`.bat` execution, and `windowsHide: true` to prevent console window flashes.
+- **Cross-platform packaging & file permissions**: normalized backslash path filters in `scripts/pack-suite.js` / `scripts/export-oss.js`, enabled `shell: true` for `npm pack` on Windows, and guarded POSIX `chmodSync` in `pa-im/src/store.js`.
+
+### Added
+- 3-OS GitHub Actions CI matrix (`ubuntu-latest`, `macos-latest`, `windows-latest`) running all 120 tests, packaging, and `SHA256SUMS.txt` verification on every push.
+
 ## [0.3.51] - 2026-12-06
 
 ### Fixed

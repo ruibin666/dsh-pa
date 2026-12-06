@@ -31,13 +31,13 @@
 **macOS / Linux:**
 
 ```bash
-curl -fsSL https://github.com/ruibin666/dsh-pa/releases/download/v0.3.51/install.sh -o /tmp/dsh-pa-install.sh && bash /tmp/dsh-pa-install.sh https://github.com/ruibin666/dsh-pa/releases/download/v0.3.51/personal-agent-dsh-bundle-0.3.51.tgz
+curl -fsSL https://github.com/ruibin666/dsh-pa/releases/download/v0.3.52/install.sh -o /tmp/dsh-pa-install.sh && bash /tmp/dsh-pa-install.sh https://github.com/ruibin666/dsh-pa/releases/download/v0.3.52/personal-agent-dsh-bundle-0.3.52.tgz
 ```
 
 **Windows (PowerShell):**
 
 ```powershell
-Invoke-WebRequest https://github.com/ruibin666/dsh-pa/releases/download/v0.3.51/install.ps1 -OutFile $env:TEMP\dsh-pa-install.ps1; & $env:TEMP\dsh-pa-install.ps1 -Source https://github.com/ruibin666/dsh-pa/releases/download/v0.3.51/personal-agent-dsh-bundle-0.3.51.tgz
+Invoke-WebRequest https://github.com/ruibin666/dsh-pa/releases/download/v0.3.52/install.ps1 -OutFile $env:TEMP\dsh-pa-install.ps1; & $env:TEMP\dsh-pa-install.ps1 -Source https://github.com/ruibin666/dsh-pa/releases/download/v0.3.52/personal-agent-dsh-bundle-0.3.52.tgz
 ```
 
 > Installers automatically verify `SHA256SUMS.txt` when present and stop existing kernels via their `gateway.json` PID before upgrading.

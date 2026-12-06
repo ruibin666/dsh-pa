@@ -29,10 +29,10 @@ The installers require **only DeepSeek Harness Desktop** (they use the `node` an
 ./install.sh
 
 # 2. Install a specific local tarball
-./install.sh /path/to/personal-agent-dsh-bundle-0.3.51.tgz
+./install.sh /path/to/personal-agent-dsh-bundle-0.3.52.tgz
 
 # 3. Install directly from a GitHub Release URL
-./install.sh https://github.com/ruibin666/dsh-pa/releases/download/v0.3.51/personal-agent-dsh-bundle-0.3.51.tgz
+./install.sh https://github.com/ruibin666/dsh-pa/releases/download/v0.3.52/personal-agent-dsh-bundle-0.3.52.tgz
 
 # Optional flags / environment overrides
 ./install.sh --no-restart
@@ -44,8 +44,8 @@ DSH_APP_PATH="$HOME/Applications/DeepSeek Harness.app" ./install.sh
 
 ```powershell
 .\install.ps1
-.\install.ps1 -Source .\personal-agent-dsh-bundle-0.3.51.tgz
-.\install.ps1 -Source https://github.com/ruibin666/dsh-pa/releases/download/v0.3.51/personal-agent-dsh-bundle-0.3.51.tgz
+.\install.ps1 -Source .\personal-agent-dsh-bundle-0.3.52.tgz
+.\install.ps1 -Source https://github.com/ruibin666/dsh-pa/releases/download/v0.3.52/personal-agent-dsh-bundle-0.3.52.tgz
 ```
 
 ## Upgrading
