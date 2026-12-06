@@ -1,23 +1,59 @@
 #!/usr/bin/env node
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
 const DEFAULT_DSH_CLI = '/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh';
 
-export function resolveDshCli(env = process.env) {
+export function resolveDshCli(
+  env = process.env,
+  { platform = process.platform, resourcesPath = process.resourcesPath, execPath = process.execPath, home = homedir(), existsFn = existsSync } = {},
+) {
   const candidates = [];
+  const addFromResources = resDir => {
+    if (!resDir) return;
+    if (platform === 'win32') {
+      candidates.push(join(resDir, 'runtime', 'cli', 'bin', 'dsh.cmd'));
+      candidates.push(join(resDir, 'runtime', 'cli', 'bin', 'dsh.exe'));
+      candidates.push(join(resDir, 'runtime', 'cli', 'bin', 'dsh'));
+    } else {
+      candidates.push(join(resDir, 'runtime', 'cli', 'bin', 'dsh'));
+    }
+  };
   if (env.DSH_CLI_BIN) candidates.push(env.DSH_CLI_BIN);
-  if (process.resourcesPath) {
-    candidates.push(join(process.resourcesPath, 'runtime', 'cli', 'bin', 'dsh'));
-    candidates.push(join(process.resourcesPath, 'runtime', 'cli', 'bin', 'dsh.exe'));
+  addFromResources(resourcesPath);
+  if (execPath) {
+    const execDir = dirname(execPath);
+    addFromResources(platform === 'darwin' ? join(resolve(execDir, '..'), 'Resources') : join(execDir, 'resources'));
   }
-  candidates.push(DEFAULT_DSH_CLI);
-  candidates.push(join(homedir(), 'Applications', 'DeepSeek Harness.app', 'Contents', 'Resources', 'runtime', 'cli', 'bin', 'dsh'));
+  if (platform === 'darwin') {
+    candidates.push(DEFAULT_DSH_CLI);
+    candidates.push(join(home, 'Applications', 'DeepSeek Harness.app', 'Contents', 'Resources', 'runtime', 'cli', 'bin', 'dsh'));
+  } else if (platform === 'win32') {
+    if (env.DSH_APP_PATH) addFromResources(join(env.DSH_APP_PATH, 'resources'));
+    if (env.LOCALAPPDATA) addFromResources(join(env.LOCALAPPDATA, 'Programs', 'DeepSeek Harness', 'resources'));
+    if (env.ProgramFiles) addFromResources(join(env.ProgramFiles, 'DeepSeek Harness', 'resources'));
+    if (env['ProgramFiles(x86)']) addFromResources(join(env['ProgramFiles(x86)'], 'DeepSeek Harness', 'resources'));
+  } else {
+    if (env.DSH_APP_PATH) {
+      addFromResources(join(env.DSH_APP_PATH, 'resources'));
+      addFromResources(env.DSH_APP_PATH);
+    }
+    addFromResources('/opt/DeepSeek Harness/resources');
+    addFromResources('/opt/deepseek-harness/resources');
+    addFromResources('/usr/lib/deepseek-harness/resources');
+    addFromResources(join(home, '.local', 'share', 'deepseek-harness', 'resources'));
+  }
+  const pathVar = env.PATH ?? env.Path ?? '';
+  const pathSep = platform === 'win32' ? ';' : ':';
+  for (const dir of pathVar.split(pathSep).filter(Boolean)) {
+    if (platform === 'win32') candidates.push(join(dir, 'dsh.cmd'), join(dir, 'dsh.exe'));
+    else candidates.push(join(dir, 'dsh'));
+  }
   for (const candidate of candidates) {
-    if (candidate && existsSync(candidate)) return candidate;
+    if (candidate && existsFn(candidate)) return candidate;
   }
   throw new Error(`dsh_cli_not_found: ${env.DSH_CLI_BIN ?? DEFAULT_DSH_CLI}`);
 }
@@ -194,6 +230,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     const child = spawn(cli, ['--profile', 'pa-kernel', '--patch', patchPath], {
       cwd: workspaceDir,
       stdio: 'inherit',
+      windowsHide: true,
+      shell: process.platform === 'win32' && /\.(?:cmd|bat)$/i.test(cli),
       env: childEnv,
     });
     const forward = sig => { if (!child.killed) child.kill(sig); };

@@ -39,6 +39,46 @@ test('resolveDshCliPath prefers env override and resourcesPath before /Applicati
 
     assert.equal(resolveDshCliPath({ env: { DSH_CLI_BIN: envCli }, resourcesPath: join(root, 'resources'), execPath: '', home: root }), envCli);
     assert.equal(resolveDshCliPath({ env: {}, resourcesPath: join(root, 'resources'), execPath: '', home: root }), resCli);
+
+    // Windows layout: prefers dsh.cmd under resources or LOCALAPPDATA
+    const winCmd = join(root, 'LocalApp', 'Programs', 'DeepSeek Harness', 'resources', 'runtime', 'cli', 'bin', 'dsh.cmd');
+    assert.equal(
+      resolveDshCliPath({
+        env: { LOCALAPPDATA: join(root, 'LocalApp') },
+        resourcesPath: '',
+        execPath: '',
+        home: root,
+        platform: 'win32',
+        existsFn: p => p === winCmd,
+      }),
+      winCmd,
+    );
+
+    // Linux layout: resolves /opt/deepseek-harness and PATH fallback
+    const linuxBin = '/opt/deepseek-harness/resources/runtime/cli/bin/dsh';
+    assert.equal(
+      resolveDshCliPath({
+        env: { PATH: '' },
+        resourcesPath: '',
+        execPath: '',
+        home: root,
+        platform: 'linux',
+        existsFn: p => p === linuxBin,
+      }),
+      linuxBin,
+    );
+    const pathBin = join(root, 'bin', 'dsh');
+    assert.equal(
+      resolveDshCliPath({
+        env: { PATH: join(root, 'bin') },
+        resourcesPath: '',
+        execPath: '',
+        home: root,
+        platform: 'linux',
+        existsFn: p => p === pathBin,
+      }),
+      pathBin,
+    );
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

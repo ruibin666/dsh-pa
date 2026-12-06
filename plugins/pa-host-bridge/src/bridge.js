@@ -65,7 +65,7 @@ export class HostBridge {
         ...(this.options.bundleVersion ? { PA_BUNDLE_VERSION: this.options.bundleVersion } : {}),
         ...(this.options.bundleRoot ? { PA_BUNDLE_ROOT: this.options.bundleRoot } : {}),
       };
-      const child = spawn(process.execPath, [script], { detached: true, stdio: 'ignore', env });
+      const child = spawn(process.execPath, [script], { detached: true, stdio: 'ignore', windowsHide: true, env });
       child.unref();
     }
     const deadline = Date.now() + (this.options.startTimeoutMs ?? 15000);

@@ -8,7 +8,11 @@ on:
 
 jobs:
   test-and-pack:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -20,11 +24,21 @@ jobs:
       - run: npm test
       - run: npm run pack:suite
       - name: Verify tarball and SHA256SUMS.txt
+        shell: bash
         run: |
           TGZ=$(ls dist/personal-agent-dsh-bundle-*.tgz)
           if tar -tzf "$TGZ" | grep -Eq '/(tests|vendor|docs)/'; then
             echo "Unexpected dev/test files found in tarball"
             exit 1
           fi
-          (cd dist && sha256sum -c SHA256SUMS.txt)
+          node -e '
+            const fs = require("fs");
+            const crypto = require("crypto");
+            const path = require("path");
+            const line = fs.readFileSync("dist/SHA256SUMS.txt", "utf8").trim();
+            const [expected, file] = line.split(/\s+/);
+            const actual = crypto.createHash("sha256").update(fs.readFileSync(path.join("dist", file))).digest("hex");
+            if (actual !== expected) throw new Error(`SHA256 mismatch: ${actual} !== ${expected}`);
+            console.log("Verified SHA256:", file, actual);
+          '
           bash -n dist/install.sh dist/uninstall.sh

@@ -21,7 +21,10 @@ async function copyPluginRuntimeFiles(srcDir, dstDir, pkg) {
     await mkdir(dirname(to), { recursive: true });
     await cp(from, to, {
       recursive: true,
-      filter: source => !source.includes('/node_modules') && !source.endsWith('/.gitkeep'),
+      filter: source => {
+        const norm = source.replace(/\\/g, '/');
+        return !norm.includes('/node_modules') && !norm.endsWith('/.gitkeep');
+      },
     });
   }
 }
@@ -69,7 +72,11 @@ try {
   manifest.bin = { 'pa-kernel': './runtime/start-kernel.js', 'pa-dsh-kernel': './runtime/start-dsh-kernel.js' };
   await writeFile(join(stage, 'package.json'), JSON.stringify(manifest, null, 2));
 
-  const result = JSON.parse(execFileSync('npm', ['pack', '--json', '--pack-destination', output], { cwd: stage, encoding: 'utf8' }));
+  const result = JSON.parse(execFileSync('npm', ['pack', '--json', '--pack-destination', output], {
+    cwd: stage,
+    encoding: 'utf8',
+    shell: process.platform === 'win32',
+  }));
   const tgzName = result[0].filename;
   const tgzPath = join(output, tgzName);
   const sha256 = createHash('sha256').update(await readFile(tgzPath)).digest('hex');

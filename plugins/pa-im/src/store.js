@@ -167,7 +167,7 @@ export class ChannelStore {
     const baseUrl = validateWeixinBaseUrl(credentials.baseUrl);
     const normalized = { ...credentials, baseUrl };
     mkdirSync(this.secretDir, { recursive: true, mode: 0o700 });
-    chmodSync(this.secretDir, 0o700);
+    if (process.platform !== 'win32') chmodSync(this.secretDir, 0o700);
     const file = `${randomUUID()}.json`;
     let oldFile;
     let id;

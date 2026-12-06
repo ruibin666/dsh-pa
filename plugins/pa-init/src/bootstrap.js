@@ -3,21 +3,69 @@ import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { discover } from '@personal-agent/client/discovery';
 
-export function resolveDshCliPath({ env = process.env, resourcesPath = process.resourcesPath, execPath = process.execPath, home = homedir() } = {}) {
+export function resolveDshCliPath({
+  env = process.env,
+  resourcesPath = process.resourcesPath,
+  execPath = process.execPath,
+  home = homedir(),
+  platform = process.platform,
+  existsFn = existsSync,
+} = {}) {
   const candidates = [];
+  const addFromResources = resDir => {
+    if (!resDir) return;
+    if (platform === 'win32') {
+      candidates.push(join(resDir, 'runtime', 'cli', 'bin', 'dsh.cmd'));
+      candidates.push(join(resDir, 'runtime', 'cli', 'bin', 'dsh.exe'));
+      candidates.push(join(resDir, 'runtime', 'cli', 'bin', 'dsh'));
+    } else {
+      candidates.push(join(resDir, 'runtime', 'cli', 'bin', 'dsh'));
+    }
+  };
+
   if (env.DSH_CLI_BIN) candidates.push(env.DSH_CLI_BIN);
-  if (resourcesPath) {
-    candidates.push(join(resourcesPath, 'runtime', 'cli', 'bin', 'dsh'));
-    candidates.push(join(resourcesPath, 'runtime', 'cli', 'bin', 'dsh.exe'));
-  }
+  addFromResources(resourcesPath);
+
   if (execPath) {
-    const appContents = resolve(dirname(execPath), '..');
-    candidates.push(join(appContents, 'Resources', 'runtime', 'cli', 'bin', 'dsh'));
+    const execDir = dirname(execPath);
+    if (platform === 'darwin') {
+      addFromResources(join(resolve(execDir, '..'), 'Resources'));
+    } else {
+      addFromResources(join(execDir, 'resources'));
+    }
   }
-  candidates.push('/Applications/DeepSeek Harness.app/Contents/Resources/runtime/cli/bin/dsh');
-  candidates.push(join(home, 'Applications', 'DeepSeek Harness.app', 'Contents', 'Resources', 'runtime', 'cli', 'bin', 'dsh'));
+
+  if (platform === 'darwin') {
+    addFromResources('/Applications/DeepSeek Harness.app/Contents/Resources');
+    addFromResources(join(home, 'Applications', 'DeepSeek Harness.app', 'Contents', 'Resources'));
+  } else if (platform === 'win32') {
+    if (env.DSH_APP_PATH) addFromResources(join(env.DSH_APP_PATH, 'resources'));
+    if (env.LOCALAPPDATA) addFromResources(join(env.LOCALAPPDATA, 'Programs', 'DeepSeek Harness', 'resources'));
+    if (env.ProgramFiles) addFromResources(join(env.ProgramFiles, 'DeepSeek Harness', 'resources'));
+    if (env['ProgramFiles(x86)']) addFromResources(join(env['ProgramFiles(x86)'], 'DeepSeek Harness', 'resources'));
+  } else {
+    if (env.DSH_APP_PATH) {
+      addFromResources(join(env.DSH_APP_PATH, 'resources'));
+      addFromResources(env.DSH_APP_PATH);
+    }
+    addFromResources('/opt/DeepSeek Harness/resources');
+    addFromResources('/opt/deepseek-harness/resources');
+    addFromResources('/usr/lib/deepseek-harness/resources');
+    addFromResources(join(home, '.local', 'share', 'deepseek-harness', 'resources'));
+  }
+
+  const pathVar = env.PATH ?? env.Path ?? '';
+  const pathSep = platform === 'win32' ? ';' : ':';
+  for (const dir of pathVar.split(pathSep).filter(Boolean)) {
+    if (platform === 'win32') {
+      candidates.push(join(dir, 'dsh.cmd'), join(dir, 'dsh.exe'));
+    } else {
+      candidates.push(join(dir, 'dsh'));
+    }
+  }
+
   for (const candidate of candidates) {
-    if (candidate && existsSync(candidate)) return candidate;
+    if (candidate && existsFn(candidate)) return candidate;
   }
   return null;
 }

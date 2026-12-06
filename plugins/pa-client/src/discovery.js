@@ -1,15 +1,29 @@
-import { open } from 'node:fs/promises';
+import { lstat, open } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { PAClient } from './index.js';
-export async function discover({ home = process.env.DS_DOT_HOME ?? join(homedir(), '.ds-dot'), accountId = 'default', botId = 'main' } = {}) {
+
+export async function discover({
+  home = process.env.DS_DOT_HOME ?? join(homedir(), '.ds-dot'),
+  accountId = 'default',
+  botId = 'main',
+  platform = process.platform,
+} = {}) {
   if (![accountId, botId].every(v => /^[a-zA-Z0-9_-]{1,80}$/.test(v))) throw new Error('invalid_owner');
-  const file = await open(join(home, 'accounts', accountId, 'bots', botId, 'gateway.json'), constants.O_RDONLY | constants.O_NOFOLLOW);
+  const filePath = join(home, 'accounts', accountId, 'bots', botId, 'gateway.json');
+  const isWin = platform === 'win32';
+  if (isWin) {
+    const linkStat = await lstat(filePath);
+    if (linkStat.isSymbolicLink()) throw new Error('unsafe_discovery');
+  }
+  const flags = constants.O_RDONLY | (isWin ? 0 : (constants.O_NOFOLLOW ?? 0));
+  const file = await open(filePath, flags);
   let info;
   try {
     const stat = await file.stat();
-    if (!stat.isFile() || stat.size > 8192 || (stat.mode & 0o077) || (process.getuid && stat.uid !== process.getuid())) throw new Error('unsafe_discovery');
+    const posixUnsafe = !isWin && ((stat.mode & 0o077) || (process.getuid && stat.uid !== process.getuid()));
+    if (!stat.isFile() || stat.size > 8192 || posixUnsafe) throw new Error('unsafe_discovery');
     info = JSON.parse(await file.readFile('utf8'));
   } finally { await file.close(); }
   const url = new URL(info.url);
