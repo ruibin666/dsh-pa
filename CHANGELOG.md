@@ -2,6 +2,13 @@
 
 All notable changes to `dsh-pa` are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.53] - 2026-12-06
+
+### Fixed
+- **Chat bubble text overflow & currency `$` misparsing (`pa-desktop-ui`)**:
+  - Added `escapeNonMathDollars()` preprocessing before `MarkdownText` rendering so currency/prose dollar pairs (e.g. `$30 ... $90`, `$8 和 $30`, `$10-$20`) are not misparsed as non-wrapping KaTeX inline math, while preserving real inline/display math (`$E = mc^2$`, `$$...$$`), inline code, and fenced code blocks.
+  - Added defensive overflow containment CSS on `.pa-message-bubble` (`overflow-x: clip`), `.pa-feedback` (`grid-template-columns: minmax(0, 1fr)`), and `.pa-message-markdown` (`.katex` / `.katex-display` horizontal scrolling and paragraph/list/image bounds).
+
 ## [0.3.52] - 2026-12-06
 
 ### Fixed

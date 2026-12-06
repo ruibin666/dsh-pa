@@ -1,6 +1,6 @@
 {
   "name": "@personal-agent/tasks",
-  "version": "0.3.52",
+  "version": "0.3.53",
   "private": true,
   "type": "module",
   "description": "后台长任务小队（同进程 DSH 子 Session 异步执行与回调 Inbox）",

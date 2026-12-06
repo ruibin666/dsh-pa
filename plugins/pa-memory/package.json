@@ -1,6 +1,6 @@
 {
   "name": "@personal-agent/memory",
-  "version": "0.3.52",
+  "version": "0.3.53",
   "private": true,
   "type": "module",
   "description": "长期记忆（账号级全局记忆 + Bot 级记忆）",

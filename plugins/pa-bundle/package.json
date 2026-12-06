@@ -1,6 +1,6 @@
 {
   "name": "@personal-agent/dsh-bundle",
-  "version": "0.3.52",
+  "version": "0.3.53",
   "type": "module",
   "description": "Personal Agent Desktop bridge and independent kernel bundle",
   "main": "./src/plugin.js",

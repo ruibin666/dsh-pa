@@ -1,6 +1,6 @@
 {
   "name": "@personal-agent/foreground",
-  "version": "0.3.52",
+  "version": "0.3.53",
   "private": true,
   "type": "module",
   "description": "前台对话引擎",

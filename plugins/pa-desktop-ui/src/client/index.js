@@ -1402,6 +1402,142 @@ return { ...module.exports, css: "/* plugins/pa-desktop-ui/vendor/dsh-composer/m
       code: { copyLabel: '复制代码', copiedLabel: '已复制', toolbarLabels: { codeLabel: '代码', wrapLabel: '自动换行', unwrapLabel: '取消换行' } },
       footnotes: '脚注',
     };
+    // Escape literal currency/prose `$` so remark-math/KaTeX does not swallow
+    // sentences between prices (e.g. `$30 ... $90`) into non-wrapping inline math.
+    function sanitizeParagraphDollars(paragraph) {
+      if (!paragraph.includes('$')) return paragraph;
+      const tokens = [];
+      let i = 0;
+      while (i < paragraph.length) {
+        const ch = paragraph[i];
+        if (ch === '\\' && i + 1 < paragraph.length) {
+          tokens.push({ kind: 'raw', text: paragraph.slice(i, i + 2) });
+          i += 2;
+          continue;
+        }
+        if (ch === '`') {
+          let ticks = 1;
+          while (paragraph[i + ticks] === '`') ticks++;
+          const delim = '`'.repeat(ticks);
+          const end = paragraph.indexOf(delim, i + ticks);
+          if (end !== -1) {
+            tokens.push({ kind: 'raw', text: paragraph.slice(i, end + ticks) });
+            i = end + ticks;
+            continue;
+          }
+          tokens.push({ kind: 'raw', text: delim });
+          i += ticks;
+          continue;
+        }
+        if (ch === '$' && paragraph[i + 1] === '$') {
+          const end = paragraph.indexOf('$$', i + 2);
+          if (end !== -1) {
+            tokens.push({ kind: 'raw', text: paragraph.slice(i, end + 2) });
+            i = end + 2;
+            continue;
+          }
+          tokens.push({ kind: 'raw', text: '$$' });
+          i += 2;
+          continue;
+        }
+        if (ch === '$') {
+          tokens.push({ kind: 'dollar', text: '$' });
+          i += 1;
+          continue;
+        }
+        let next = i + 1;
+        while (next < paragraph.length && paragraph[next] !== '\\' && paragraph[next] !== '`' && paragraph[next] !== '$') next++;
+        tokens.push({ kind: 'text', text: paragraph.slice(i, next) });
+        i = next;
+      }
+
+      const dollarIndices = [];
+      for (let t = 0; t < tokens.length; t++) {
+        if (tokens[t].kind === 'dollar') dollarIndices.push(t);
+      }
+      if (dollarIndices.length < 2) return paragraph;
+
+      const hasBareCjk = str => {
+        const withoutText = str.replace(/\\text\s*\{[^{}]*\}/g, '');
+        return /[\u3000-\u303F\u3400-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(withoutText);
+      };
+
+      const isValidMathSpan = (openIdx, closeIdx) => {
+        const inner = tokens.slice(openIdx + 1, closeIdx).map(t => t.text).join('');
+        if (!inner) return false;
+        if (/^\s/.test(inner) || /\s$/.test(inner)) return false;
+        const afterClose = tokens[closeIdx + 1]?.text ?? '';
+        if (/^\d/.test(afterClose)) return false;
+        if (hasBareCjk(inner) || inner.includes('\n')) return false;
+        if (/^\d+(?:,\d{3})*(?:\.\d+)?(?:\s+[A-Za-z]{2,})/.test(inner) && !/[=<>^_\\+\-*/{}]/.test(inner)) return false;
+        return true;
+      };
+
+      let d = 0;
+      while (d < dollarIndices.length) {
+        const openIdx = dollarIndices[d];
+        if (d + 1 < dollarIndices.length && isValidMathSpan(openIdx, dollarIndices[d + 1])) {
+          d += 2;
+          continue;
+        }
+        tokens[openIdx].text = '\\$';
+        d += 1;
+      }
+      return tokens.map(t => t.text).join('');
+    }
+    function escapeNonMathDollars(text) {
+      if (typeof text !== 'string' || !text.includes('$')) return text;
+      const lines = text.split('\n');
+      const out = [];
+      let fenceChar = '', fenceLen = 0;
+      let inDisplayMath = false;
+      let paraLines = [];
+
+      const flushPara = () => {
+        if (!paraLines.length) return;
+        out.push(sanitizeParagraphDollars(paraLines.join('\n')));
+        paraLines = [];
+      };
+
+      for (const line of lines) {
+        if (fenceChar) {
+          out.push(line);
+          const closeMatch = line.match(/^ {0,3}(`{3,}|~{3,})[ \t]*$/);
+          if (closeMatch && closeMatch[1][0] === fenceChar && closeMatch[1].length >= fenceLen) {
+            fenceChar = '';
+            fenceLen = 0;
+          }
+          continue;
+        }
+        if (inDisplayMath) {
+          out.push(line);
+          if (/^\s*\$\$\s*$/.test(line)) inDisplayMath = false;
+          continue;
+        }
+        const openFence = line.match(/^ {0,3}(`{3,}|~{3,})/);
+        if (openFence) {
+          flushPara();
+          fenceChar = openFence[1][0];
+          fenceLen = openFence[1].length;
+          out.push(line);
+          continue;
+        }
+        if (/^\s*\$\$\s*$/.test(line)) {
+          flushPara();
+          inDisplayMath = true;
+          out.push(line);
+          continue;
+        }
+        if (/^[ \t]*$/.test(line)) {
+          flushPara();
+          out.push(line);
+          continue;
+        }
+        paraLines.push(line);
+      }
+      flushPara();
+      return out.join('\n');
+    }
     // Phosphor regular SVG artwork and type palette migrated from archived Electron (MIT).
     function rasterMime(bytes) {
       const match = (signature, offset = 0) => signature.every((value, i) => bytes[i + offset] === value);
@@ -1925,7 +2061,7 @@ return { ...module.exports, css: "/* plugins/pa-desktop-ui/vendor/dsh-composer/m
                     fontSize: 14, lineHeight: 1.6, fontWeight: 400, textAlign: 'start',
                     whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', lineBreak: 'strict',
                   } }, isUser ? message.text : h('div', { className: 'pa-message-markdown' },
-                    h(MarkdownText, { text: message.text, labels: markdownLabels }))))),
+                    h(MarkdownText, { text: escapeNonMathDollars(message.text), labels: markdownLabels }))))),
                 isUser && h(DeliveryCaption, { state: chatUI.receipts?.[message.event_id] ?? message.delivery_state }));
             }),
             h(TypingIndicator, { active: chatUI.typing?.active ?? state.typing?.active })));
@@ -3561,14 +3697,18 @@ return { ...module.exports, css: "/* plugins/pa-desktop-ui/vendor/dsh-composer/m
 .pa-message-group { position: relative; box-sizing: border-box; }
 .pa-chat-entry[data-enter='send'] .pa-message-group { transform-origin: bottom right; animation: pa-msg-send 320ms var(--pa-ease-out) both; }
 .pa-chat-entry[data-enter='recv'] .pa-message-group { transform-origin: bottom left; animation: pa-msg-recv 340ms var(--pa-ease-out) both; }
-.pa-message-bubble { position: relative; isolation: isolate; overflow-wrap: anywhere; transition: box-shadow 200ms ease; }
+.pa-message-bubble { position: relative; isolation: isolate; overflow-x: clip; overflow-wrap: anywhere; transition: box-shadow 200ms ease; }
 .pa-message-bubble:focus { outline: none; }
-.pa-message-markdown, .pa-message-markdown > div { min-width: 0; max-width: 100%; }
+.pa-message-markdown, .pa-message-markdown > div { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+.pa-message-markdown :is(p, li, blockquote, h1, h2, h3, h4, h5, h6) { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
 .pa-message-markdown :is(pre, table) { box-sizing: border-box; max-width: 100%; overflow-x: auto; }
 .pa-message-markdown table { display: block; }
 .pa-message-markdown :not(pre) > code { white-space: break-spaces; overflow-wrap: anywhere; }
+.pa-message-markdown .katex-display { max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+.pa-message-markdown .katex { display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: middle; }
+.pa-message-markdown img { max-width: 100%; height: auto; }
 /* Anchor actions to the text bubble; attachment-only messages use their attachment stack. */
-.pa-feedback { position: relative; display: grid; gap: 6px; min-width: 0; max-width: 100%; }
+.pa-feedback { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; min-width: 0; max-width: 100%; }
 .pa-quote-mark { flex: none; width: 13px; height: 11px; color: var(--pa-accent-ink, light-dark(#2563eb,#60a5fa)); }
 /* Halve the card gap after the quote without changing the toolbar spacing. */
 .pa-composer-quote { margin-bottom: -6px; display: flex; align-items: center; gap: 8px; min-width: 0; height: 28px; padding: 2px 6px; border-radius: 10px; background: transparent; animation: pa-slide-down-in 200ms var(--pa-ease-out) both; }
