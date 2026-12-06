@@ -9,6 +9,14 @@ export { modelFromEnvironment } from './model.js';
 export const name = 'pa-foreground';
 export const inject = ['paCore', 'agents'];
 export async function apply(ctx, config = {}) {
+  if (config !== undefined && (typeof config !== 'object' || config === null || Array.isArray(config))) {
+    throw new TypeError('[pa-foreground] config must be an object');
+  }
+  for (const key of ['timeoutMs', 'maxSteps', 'autoHandoffMs', 'autoHandoffMaxSteps', 'quickResponseTimeoutMs']) {
+    if (config[key] !== undefined && (typeof config[key] !== 'number' || !Number.isFinite(config[key]) || config[key] < 0)) {
+      throw new TypeError(`[pa-foreground] config.${key} must be a non-negative finite number`);
+    }
+  }
   const hasNativeAgents = Boolean(typeof ctx.get === 'function' ? ctx.get('agents') : ctx.agents);
   const runner = hasNativeAgents
     ? createDshForegroundRunner(ctx, ctx.paCore, config)

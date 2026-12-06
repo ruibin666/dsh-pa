@@ -14,26 +14,38 @@ npm run pack:suite
 Artifacts generated in `./dist/` (or a custom output directory passed as `node scripts/pack-suite.js <out-dir>`):
 
 - `personal-agent-dsh-bundle-<version>.tgz` — Self-contained bundle (~300 KB)
-- `install.sh` — Zero-dependency Desktop installer
-- `uninstall.sh` — Clean uninstaller
+- `SHA256SUMS.txt` — SHA-256 checksum for integrity verification
+- `install.sh` / `uninstall.sh` — Zero-dependency macOS & Linux installers
+- `install.ps1` / `uninstall.ps1` — Zero-dependency Windows PowerShell installers
 
 ## Installing on Target Machines
 
-The installer requires **only DeepSeek Harness Desktop** (it uses the `node` and `pnpm` binaries bundled inside `DeepSeek Harness.app`):
+The installers require **only DeepSeek Harness Desktop** (they use the `node` and `pnpm` binaries bundled inside DeepSeek Harness):
+
+### macOS & Linux
 
 ```bash
-# 1. Auto-detect the latest .tgz in the same directory as install.sh
+# 1. Auto-detect the latest .tgz in the same directory as install.sh (verifies SHA256SUMS.txt automatically)
 ./install.sh
 
 # 2. Install a specific local tarball
-./install.sh /path/to/personal-agent-dsh-bundle-0.3.50.tgz
+./install.sh /path/to/personal-agent-dsh-bundle-0.3.51.tgz
 
 # 3. Install directly from a GitHub Release URL
-./install.sh https://github.com/ruibin666/dsh-pa/releases/download/v0.3.50/personal-agent-dsh-bundle-0.3.50.tgz
+./install.sh https://github.com/ruibin666/dsh-pa/releases/download/v0.3.51/personal-agent-dsh-bundle-0.3.51.tgz
 
 # Optional flags / environment overrides
 ./install.sh --no-restart
+./install.sh --sha256 <expected-hex>
 DSH_APP_PATH="$HOME/Applications/DeepSeek Harness.app" ./install.sh
+```
+
+### Windows (PowerShell)
+
+```powershell
+.\install.ps1
+.\install.ps1 -Source .\personal-agent-dsh-bundle-0.3.51.tgz
+.\install.ps1 -Source https://github.com/ruibin666/dsh-pa/releases/download/v0.3.51/personal-agent-dsh-bundle-0.3.51.tgz
 ```
 
 ## Upgrading

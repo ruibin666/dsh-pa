@@ -766,7 +766,6 @@ export function createDshForegroundRunner(ctx, core, options = {}) {
         autoHandoffTimer = setTimeout(() => {
           triggerAutoHandoff('timeout');
         }, autoHandoffMs);
-        autoHandoffTimer.unref?.();
         cleanups.push(() => { if (autoHandoffTimer) { clearTimeout(autoHandoffTimer); autoHandoffTimer = null; } });
       }
 

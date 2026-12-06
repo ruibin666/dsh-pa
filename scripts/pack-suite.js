@@ -1,4 +1,5 @@
 import { mkdtemp, cp, readFile, writeFile, mkdir, rm, chmod } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, join, dirname } from 'node:path';
@@ -69,15 +70,20 @@ try {
   await writeFile(join(stage, 'package.json'), JSON.stringify(manifest, null, 2));
 
   const result = JSON.parse(execFileSync('npm', ['pack', '--json', '--pack-destination', output], { cwd: stage, encoding: 'utf8' }));
-  for (const script of ['install.sh', 'uninstall.sh']) {
+  const tgzName = result[0].filename;
+  const tgzPath = join(output, tgzName);
+  const sha256 = createHash('sha256').update(await readFile(tgzPath)).digest('hex');
+  await writeFile(join(output, 'SHA256SUMS.txt'), `${sha256}  ${tgzName}\n`);
+
+  for (const script of ['install.sh', 'uninstall.sh', 'install.ps1', 'uninstall.ps1']) {
     const src = join(root, 'scripts', script);
     if (existsSync(src)) {
       const dst = join(output, script);
       await cp(src, dst);
-      await chmod(dst, 0o755);
+      if (script.endsWith('.sh')) await chmod(dst, 0o755);
     }
   }
-  console.log(join(output, result[0].filename));
+  console.log(tgzPath);
 } finally {
   await rm(stage, { recursive: true, force: true });
 }

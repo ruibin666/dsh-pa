@@ -6,6 +6,20 @@ export const name = 'pa-host-bridge';
 export const inject = ['profileContext'];
 
 export function apply(ctx, config = {}) {
+  if (config !== undefined && (typeof config !== 'object' || config === null || Array.isArray(config))) {
+    throw new TypeError('[pa-host-bridge] config must be an object');
+  }
+  if (config.autoStart !== undefined && typeof config.autoStart !== 'boolean') {
+    throw new TypeError('[pa-host-bridge] config.autoStart must be a boolean');
+  }
+  if (config.startTimeoutMs !== undefined && (typeof config.startTimeoutMs !== 'number' || !Number.isFinite(config.startTimeoutMs) || config.startTimeoutMs <= 0)) {
+    throw new TypeError('[pa-host-bridge] config.startTimeoutMs must be a positive finite number');
+  }
+  for (const key of ['home', 'accountId', 'botId', 'dshCliBin']) {
+    if (config[key] !== undefined && (typeof config[key] !== 'string' || !config[key].trim())) {
+      throw new TypeError(`[pa-host-bridge] config.${key} must be a non-empty string`);
+    }
+  }
   if (ctx.profileContext?.name !== 'desktop') return;
   const paInit = typeof ctx.get === 'function' ? ctx.get('paInit') : ctx.paInit;
   const bridge = new HostBridge({

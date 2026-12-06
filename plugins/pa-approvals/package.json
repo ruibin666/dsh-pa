@@ -1,6 +1,6 @@
 {
   "name": "@personal-agent/approvals",
-  "version": "0.1.0",
+  "version": "0.3.51",
   "private": true,
   "type": "module",
   "description": "高危动作审批与快照恢复",
@@ -13,7 +13,7 @@
     "cordis.patch.yml"
   ],
   "engines": {
-    "dsh": "0.2.2-rc.5"
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
   },
   "dsh": {
     "bundle": {
@@ -27,5 +27,21 @@
   "dependencies": {
     "@personal-agent/core": "file:../pa-core"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "author": "dsh-pa Contributors",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ruibin666/dsh-pa.git"
+  },
+  "homepage": "https://github.com/ruibin666/dsh-pa#readme",
+  "bugs": {
+    "url": "https://github.com/ruibin666/dsh-pa/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "personal-agent",
+    "ai-agent"
+  ]
 }

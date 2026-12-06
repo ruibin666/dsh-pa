@@ -23,28 +23,37 @@
 
 ### Prerequisites
 
-- macOS with **DeepSeek Harness Desktop** (`0.2.2-rc.5` or compatible) installed and launched at least once.
+- **DeepSeek Harness Desktop** (`>=0.2.2-rc.5 <0.3.0`) installed and launched at least once (macOS, Linux, or Windows).
 - For building from source: **Node.js >= 22.13.0**.
 
 ### Install (One-Line)
 
-From a release directory containing `personal-agent-dsh-bundle-<version>.tgz` and `install.sh`:
+**macOS / Linux:**
 
 ```bash
-./install.sh
+curl -fsSL https://github.com/ruibin666/dsh-pa/releases/download/v0.3.51/install.sh -o /tmp/dsh-pa-install.sh && bash /tmp/dsh-pa-install.sh https://github.com/ruibin666/dsh-pa/releases/download/v0.3.51/personal-agent-dsh-bundle-0.3.51.tgz
 ```
 
-Or install directly from a GitHub Release URL:
+**Windows (PowerShell):**
 
-```bash
-curl -fsSL https://github.com/ruibin666/dsh-pa/releases/download/v0.3.50/install.sh -o /tmp/dsh-pa-install.sh && bash /tmp/dsh-pa-install.sh https://github.com/ruibin666/dsh-pa/releases/download/v0.3.50/personal-agent-dsh-bundle-0.3.50.tgz
+```powershell
+Invoke-WebRequest https://github.com/ruibin666/dsh-pa/releases/download/v0.3.51/install.ps1 -OutFile $env:TEMP\dsh-pa-install.ps1; & $env:TEMP\dsh-pa-install.ps1 -Source https://github.com/ruibin666/dsh-pa/releases/download/v0.3.51/personal-agent-dsh-bundle-0.3.51.tgz
 ```
+
+> Installers automatically verify `SHA256SUMS.txt` when present and stop existing kernels via their `gateway.json` PID before upgrading.
 
 ### Uninstall
 
 ```bash
+# macOS / Linux
 ./scripts/uninstall.sh                # Keeps user data in ~/.ds-dot
 ./scripts/uninstall.sh --purge-data   # Removes ~/.ds-dot and pa-kernel profile
+```
+
+```powershell
+# Windows (PowerShell)
+.\scripts\uninstall.ps1               # Keeps user data in %USERPROFILE%\.ds-dot
+.\scripts\uninstall.ps1 -PurgeData
 ```
 
 ### Build & Test from Source
@@ -60,8 +69,10 @@ npm run pack:suite   # Outputs dist/personal-agent-dsh-bundle-<version>.tgz + in
 
 - [Architecture Overview](./docs/ARCHITECTURE.md) — Two-process runtime topology, data storage layout, security model, and IPC/HTTP boundaries.
 - [Plugin Reference](./docs/PLUGINS.md) — Responsibility matrix for all 16 `@personal-agent/*` plugins.
-- [Packaging & Deployment](./docs/DEPLOYMENT.md) — Building bundles, release artifacts, upgrades, and troubleshooting.
+- [Configuration & Permissions](./docs/CONFIGURATION.md) — Plugin config options, validation rules, and network/credential/filesystem boundaries.
+- [Packaging & Deployment](./docs/DEPLOYMENT.md) — Building bundles, SHA-256 verification, cross-platform installation, and troubleshooting.
 - [Development Guide](./docs/DEVELOPMENT.md) — Local development workflow, test stages, and coding conventions.
+- [Changelog](./CHANGELOG.md) — Release history.
 - [Contributing](./CONTRIBUTING.md) — How to propose changes and submit pull requests.
 - [Security Policy](./SECURITY.md) — Threat model and vulnerability reporting.
 - [Third-Party Notices](./THIRD_PARTY_NOTICES.md) — Open-source dependencies and license attributions.

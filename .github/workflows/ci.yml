@@ -19,10 +19,12 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run pack:suite
-      - name: Verify tarball excludes dev/test artifacts
+      - name: Verify tarball and SHA256SUMS.txt
         run: |
           TGZ=$(ls dist/personal-agent-dsh-bundle-*.tgz)
           if tar -tzf "$TGZ" | grep -Eq '/(tests|vendor|docs)/'; then
             echo "Unexpected dev/test files found in tarball"
             exit 1
           fi
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+          bash -n dist/install.sh dist/uninstall.sh

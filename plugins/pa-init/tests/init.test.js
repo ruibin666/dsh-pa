@@ -103,6 +103,7 @@ test('pa-init apply runs only on desktop profile and provides paInit service', a
     assert.equal(provided?.[1].bundleVersion, '0.3.50');
     const result = await provided[1].ready;
     assert.equal(result.action, 'none_running');
+    assert.throws(() => apply({ profileContext: { name: 'desktop' } }, { accountId: '' }), TypeError);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

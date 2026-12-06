@@ -1,7 +1,19 @@
 import { Core, CoreError } from './core.js';
 export { Core, CoreError, atomicJson } from './core.js';
 export const name = 'pa-core';
+export function validateConfig(config = {}) {
+  if (config !== undefined && (typeof config !== 'object' || config === null || Array.isArray(config))) {
+    throw new TypeError('[pa-core] config must be an object');
+  }
+  for (const key of ['home', 'accountId', 'botId']) {
+    if (config[key] !== undefined && (typeof config[key] !== 'string' || !config[key].trim())) {
+      throw new TypeError(`[pa-core] config.${key} must be a non-empty string`);
+    }
+  }
+  return config;
+}
 export function apply(ctx, config = {}) {
+  validateConfig(config);
   const core = new Core({
     home: config.home ?? process.env.DS_DOT_HOME,
     accountId: config.accountId ?? process.env.PA_ACCOUNT_ID ?? 'default',

@@ -1,6 +1,6 @@
 {
   "name": "@personal-agent/desktop-ui",
-  "version": "0.3.9",
+  "version": "0.3.51",
   "private": true,
   "type": "module",
   "description": "Desktop-only visual UI for Personal Agent on DeepSeek Harness",
@@ -19,10 +19,17 @@
     "cordis.patch.yml"
   ],
   "engines": {
-    "dsh": "0.2.2-rc.5"
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
   },
   "peerDependencies": {
-    "@deepseek-ai/schemastery": "~3.19.0"
+    "@deepseek-ai/schemastery": "~3.19.0",
+    "@deepseek-ai/dsh-client-ui-layout": ">=0.2.2-rc.5 <0.3.0",
+    "@deepseek-ai/dsh-client-ui-sidebar": ">=0.2.2-rc.5 <0.3.0",
+    "@deepseek-ai/dsh-client-locale": ">=0.2.2-rc.5 <0.3.0",
+    "@deepseek-ai/dsh-client-ui-conversation": ">=0.2.2-rc.5 <0.3.0",
+    "@deepseek-ai/dsh-client-ui-workspace": ">=0.2.2-rc.5 <0.3.0",
+    "@deepseek-ai/dsh-client-ui-chat": ">=0.2.2-rc.5 <0.3.0",
+    "@deepseek-ai/dsh-client-ui-primitives": ">=0.2.2-rc.5 <0.3.0"
   },
   "dsh": {
     "bundle": {
@@ -47,5 +54,47 @@
     "test": "node --test tests/*.test.js"
   },
   "main": "./src/host/index.js",
-  "license": "MIT"
+  "license": "MIT",
+  "author": "dsh-pa Contributors",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ruibin666/dsh-pa.git"
+  },
+  "homepage": "https://github.com/ruibin666/dsh-pa#readme",
+  "bugs": {
+    "url": "https://github.com/ruibin666/dsh-pa/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "personal-agent",
+    "ai-agent"
+  ],
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-client-ui-layout": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-sidebar": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-locale": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-conversation": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-workspace": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-chat": {
+      "optional": true
+    },
+    "@deepseek-ai/dsh-client-ui-primitives": {
+      "optional": true
+    },
+    "@deepseek-ai/schemastery": {
+      "optional": true
+    }
+  }
 }

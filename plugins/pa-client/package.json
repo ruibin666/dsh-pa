@@ -1,6 +1,6 @@
 {
   "name": "@personal-agent/client",
-  "version": "0.1.0",
+  "version": "0.3.51",
   "private": true,
   "type": "module",
   "description": "多端统一客户端 SDK",
@@ -15,5 +15,21 @@
   "scripts": {
     "check": "node --check src/discovery.js && node --check src/index.js"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "author": "dsh-pa Contributors",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ruibin666/dsh-pa.git"
+  },
+  "homepage": "https://github.com/ruibin666/dsh-pa#readme",
+  "bugs": {
+    "url": "https://github.com/ruibin666/dsh-pa/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "personal-agent",
+    "ai-agent"
+  ]
 }

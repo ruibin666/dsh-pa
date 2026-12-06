@@ -1,8 +1,24 @@
 {
   "name": "dsh-pa",
-  "version": "0.3.50",
+  "version": "0.3.51",
   "private": true,
   "license": "MIT",
+  "author": "dsh-pa Contributors",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ruibin666/dsh-pa.git"
+  },
+  "homepage": "https://github.com/ruibin666/dsh-pa#readme",
+  "bugs": {
+    "url": "https://github.com/ruibin666/dsh-pa/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "personal-agent",
+    "ai-agent"
+  ],
   "description": "Personal Agent plugin suite for DeepSeek Harness Desktop (independent kernel, memory, tasks, timers, proactive care, IM channels, and native Desktop UI)",
   "type": "module",
   "workspaces": [

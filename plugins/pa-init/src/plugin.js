@@ -8,6 +8,14 @@ export const name = 'pa-init';
 export const inject = ['profileContext'];
 
 export function apply(ctx, config = {}) {
+  if (config !== undefined && (typeof config !== 'object' || config === null || Array.isArray(config))) {
+    throw new TypeError('[pa-init] config must be an object');
+  }
+  for (const key of ['home', 'dshHome', 'accountId', 'botId', 'dshCliBin']) {
+    if (config[key] !== undefined && (typeof config[key] !== 'string' || !config[key].trim())) {
+      throw new TypeError(`[pa-init] config.${key} must be a non-empty string`);
+    }
+  }
   if (ctx.profileContext?.name !== 'desktop') return;
   const home = config.home ?? process.env.DS_DOT_HOME ?? join(homedir(), '.ds-dot');
   const dshHome = config.dshHome ?? process.env.DSH_HOME ?? join(homedir(), '.dsh');
