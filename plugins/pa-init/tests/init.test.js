@@ -67,10 +67,10 @@ test('resolveDshCliPath prefers env override and resourcesPath before /Applicati
       }),
       linuxBin,
     );
-    const pathBin = join(root, 'bin', 'dsh');
+    const pathBin = join('/mock-linux-bin', 'dsh');
     assert.equal(
       resolveDshCliPath({
-        env: { PATH: join(root, 'bin') },
+        env: { PATH: '/mock-linux-bin' },
         resourcesPath: '',
         execPath: '',
         home: root,
