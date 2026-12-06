@@ -1,0 +1,3 @@
+- insert:
+    - id: pa-memory
+      name: '@personal-agent/memory'

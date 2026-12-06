@@ -1,0 +1,3 @@
+plugins:
+  - id: pa-state
+    name: "@personal-agent/state"

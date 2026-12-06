@@ -1,0 +1,30 @@
+{
+  "name": "@personal-agent/host-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Personal Agent thin host bridge plugin for DSH (sidecar discovery and gateway port binding)",
+  "main": "./src/plugin.js",
+  "exports": {
+    ".": "./src/plugin.js"
+  },
+  "files": [
+    "src",
+    "cordis.patch.yml"
+  ],
+  "engines": {
+    "dsh": "0.2.2-rc.5"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "check": "node --check src/plugin.js && node --check src/bridge.js && node --check src/desktop-task-executor.js"
+  },
+  "dependencies": {
+    "@personal-agent/client": "0.1.0"
+  },
+  "license": "MIT"
+}

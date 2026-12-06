@@ -1,0 +1,3 @@
+plugins:
+  - id: pa-activity
+    name: "@personal-agent/activity"

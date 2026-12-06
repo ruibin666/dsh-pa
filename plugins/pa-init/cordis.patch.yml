@@ -1,0 +1,3 @@
+- insert:
+    - id: pa-init
+      name: '@personal-agent/init'

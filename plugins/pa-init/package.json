@@ -1,0 +1,31 @@
+{
+  "name": "@personal-agent/init",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Personal Agent silent bootstrap, path resolution, and kernel version reconciliation",
+  "main": "./src/plugin.js",
+  "exports": {
+    ".": "./src/plugin.js"
+  },
+  "dependencies": {
+    "@personal-agent/client": "file:../pa-client"
+  },
+  "files": [
+    "src",
+    "cordis.patch.yml"
+  ],
+  "engines": {
+    "dsh": "0.2.2-rc.5"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "check": "node --check src/bootstrap.js && node --check src/plugin.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,3 @@
+- insert:
+    - id: pa-host-bridge
+      name: '@personal-agent/host-bridge'

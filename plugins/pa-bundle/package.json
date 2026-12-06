@@ -1,0 +1,44 @@
+{
+  "name": "@personal-agent/dsh-bundle",
+  "version": "0.3.50",
+  "private": true,
+  "type": "module",
+  "description": "Personal Agent Desktop bridge and independent kernel bundle",
+  "main": "./src/plugin.js",
+  "exports": {
+    ".": "./src/plugin.js"
+  },
+  "files": [
+    "src",
+    "cordis.patch.yml"
+  ],
+  "engines": {
+    "dsh": "0.2.2-rc.5"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "dependencies": {
+    "@personal-agent/init": "file:../pa-init",
+    "@personal-agent/host-bridge": "file:../pa-host-bridge",
+    "@personal-agent/core": "file:../pa-core",
+    "@personal-agent/foreground": "file:../pa-foreground",
+    "@personal-agent/gateway": "file:../pa-gateway",
+    "@personal-agent/memory": "file:../pa-memory",
+    "@personal-agent/tasks": "file:../pa-tasks",
+    "@personal-agent/approvals": "file:../pa-approvals",
+    "@personal-agent/timers": "file:../pa-timers",
+    "@personal-agent/proactive": "file:../pa-proactive",
+    "@personal-agent/im": "file:../pa-im",
+    "@personal-agent/state": "file:../pa-state",
+    "@personal-agent/activity": "file:../pa-activity",
+    "@personal-agent/client": "file:../pa-client",
+    "@personal-agent/desktop-ui": "file:../pa-desktop-ui"
+  },
+  "scripts": {
+    "check": "node --check src/plugin.js"
+  },
+  "license": "MIT"
+}

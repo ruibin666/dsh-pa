@@ -1,0 +1,22 @@
+{
+  "name": "@personal-agent/im",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Personal Agent external IM channels plugin (WeChat iLink and future IM drivers)",
+  "main": "./src/plugin.js",
+  "exports": {
+    ".": "./src/plugin.js",
+    "./store": "./src/store.js",
+    "./runtime": "./src/runtime.js",
+    "./drivers/weixin": "./src/drivers/weixin.js"
+  },
+  "dependencies": {
+    "@personal-agent/core": "file:../pa-core",
+    "@personal-agent/gateway": "file:../pa-gateway"
+  },
+  "scripts": {
+    "check": "node --check src/drivers/weixin.js && node --check src/store.js && node --check src/runtime.js && node --check src/plugin.js"
+  },
+  "license": "MIT"
+}

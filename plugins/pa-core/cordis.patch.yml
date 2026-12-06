@@ -1,0 +1,3 @@
+- insert:
+    - id: pa-core
+      name: '@personal-agent/core'

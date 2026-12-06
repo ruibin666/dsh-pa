@@ -1,0 +1,7 @@
+- insert:
+    - id: pa-desktop-ui
+      name: '@personal-agent/desktop-ui'
+      config:
+        botName: Dot
+        botDescription: ''
+        customInstructions: ''

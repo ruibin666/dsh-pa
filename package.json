@@ -1,0 +1,26 @@
+{
+  "name": "dsh-pa",
+  "version": "0.3.50",
+  "private": true,
+  "license": "MIT",
+  "description": "Personal Agent plugin suite for DeepSeek Harness Desktop (independent kernel, memory, tasks, timers, proactive care, IM channels, and native Desktop UI)",
+  "type": "module",
+  "workspaces": [
+    "plugins/*"
+  ],
+  "scripts": {
+    "check": "node --check scripts/kernel.js && node --check scripts/start-kernel.js && node --check scripts/start-dsh-kernel.js && node --check scripts/pack-suite.js && node --check scripts/im-login.js && npm run check --workspaces",
+    "start": "node scripts/start-kernel.js",
+    "start:dsh": "node scripts/start-dsh-kernel.js",
+    "im:login": "node scripts/im-login.js login weixin",
+    "im:status": "node scripts/im-login.js status weixin",
+    "test": "npm run test:stage1 && npm run test:stage2 && npm run test:stage3",
+    "test:stage1": "node --test plugins/pa-core/tests/*.test.js plugins/pa-foreground/tests/*.test.js plugins/pa-gateway/tests/*.test.js",
+    "test:stage2": "node --test plugins/pa-init/tests/*.test.js plugins/pa-host-bridge/tests/*.test.js plugins/pa-desktop-ui/tests/*.test.js",
+    "test:stage3": "node --test plugins/pa-memory/tests/*.test.js plugins/pa-timers/tests/*.test.js plugins/pa-approvals/tests/*.test.js plugins/pa-tasks/tests/*.test.js plugins/pa-proactive/tests/*.test.js plugins/pa-im/tests/*.test.js plugins/pa-state/tests/*.test.js plugins/pa-activity/tests/*.test.js",
+    "pack:suite": "node scripts/pack-suite.js"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  }
+}

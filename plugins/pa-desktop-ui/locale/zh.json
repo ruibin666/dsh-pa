@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "title": "Personal Agent",
+    "description": "单 Dot 初始化与 DSH 原生对话输入栏。"
+  },
+  "config": {
+    "botName": {
+      "description": "Bot 名称"
+    },
+    "botDescription": {
+      "description": "Dot 简介"
+    },
+    "customInstructions": {
+      "description": "自定义指令"
+    }
+  }
+}

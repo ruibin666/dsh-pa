@@ -1,0 +1,17 @@
+{
+  "meta": {
+    "title": "Personal Agent",
+    "description": "Single-Dot initialization and the native DSH composer."
+  },
+  "config": {
+    "botName": {
+      "description": "Bot name"
+    },
+    "botDescription": {
+      "description": "Dot description"
+    },
+    "customInstructions": {
+      "description": "Custom instructions"
+    }
+  }
+}

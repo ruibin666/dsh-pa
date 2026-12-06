@@ -1,0 +1,8 @@
+# Desktop loads only the transport bridge and UI. Core runs in the independent process.
+- insert:
+    - id: pa-init
+      name: '@personal-agent/init'
+    - id: pa-host-bridge
+      name: '@personal-agent/host-bridge'
+    - id: pa-desktop-ui
+      name: '@personal-agent/desktop-ui'
