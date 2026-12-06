@@ -113,8 +113,8 @@ test('buildKernelPatch redirects DSH persistence into ~/.ds-dot and isolates wor
     const info = buildKernelPatch({ home, accountId: 'acc1', botId: 'bot1' });
     const text = readFileSync(info.patchPath, 'utf8');
     assert.ok(text.includes('session-persistence-jsonl'));
-    assert.ok(text.includes(info.sessionDir));
-    assert.ok(text.includes(info.workspaceDir));
+    assert.ok(text.includes(JSON.stringify(info.sessionDir)));
+    assert.ok(text.includes(JSON.stringify(info.workspaceDir)));
     assert.ok(text.includes('pa-core'));
     assert.ok(text.includes('pa-foreground'));
     assert.ok(text.includes('pa-gateway'));

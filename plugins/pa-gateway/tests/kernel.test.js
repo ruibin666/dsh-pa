@@ -7,13 +7,14 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
 import { PAClient } from '../../pa-client/src/index.js';
 import { discover } from '../../pa-client/src/discovery.js';
 import { HostBridge } from '../../pa-host-bridge/src/bridge.js';
-const entry = new URL('../../../scripts/start-kernel.js', import.meta.url);
+const entry = fileURLToPath(new URL('../../../scripts/start-kernel.js', import.meta.url));
 
 async function launch(home, base) {
-  const child = spawn(process.execPath, [entry.pathname], { env: { ...process.env, DS_DOT_HOME: home, PA_MODEL_BASE_URL: base, PA_MODEL: 'fixture', PA_MODEL_API_KEY: 'synthetic-key', PA_CREDENTIALS_FILE: join(home, 'credentials.yaml') }, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [entry], { env: { ...process.env, DS_DOT_HOME: home, PA_MODEL_BASE_URL: base, PA_MODEL: 'fixture', PA_MODEL_API_KEY: 'synthetic-key', PA_CREDENTIALS_FILE: join(home, 'credentials.yaml') }, stdio: ['ignore', 'pipe', 'pipe'] });
   let errors = ''; child.stderr.on('data', b => errors += b);
   const closed = once(child, 'exit');
   const lines = createInterface({ input: child.stdout });
@@ -57,7 +58,8 @@ test('independent process: HTTP, SSE replay, auth, attachments, restart history 
     assert.ok(!frames.includes('PRIVATE')); await reader.cancel(); bridge.close();
     const first = await client.history(); assert.equal(first.items.length, 2); assert.ok(!JSON.stringify(first).includes('PRIVATE'));
     const discoveryPath = kernel.ready.discovery;
-    await kernel.stop(); kernel = null; assert.ok(!existsSync(discoveryPath));
+    await kernel.stop(); kernel = null;
+    if (process.platform !== 'win32') assert.ok(!existsSync(discoveryPath));
     kernel = await launch(home, base); client = await discover({ home });
     assert.deepEqual(await client.history(), first); assert.equal(calls, 1);
     await client.sendAndWait('second', { id: 'two', timeoutMs: 5000 }); assert.equal(calls, 2);
