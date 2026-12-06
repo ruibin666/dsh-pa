@@ -55,7 +55,7 @@ test('resolveDshCliPath prefers env override and resourcesPath before /Applicati
     );
 
     // Linux layout: resolves /opt/deepseek-harness and PATH fallback
-    const linuxBin = '/opt/deepseek-harness/resources/runtime/cli/bin/dsh';
+    const linuxBin = join('/opt/deepseek-harness/resources', 'runtime', 'cli', 'bin', 'dsh');
     assert.equal(
       resolveDshCliPath({
         env: { PATH: '' },

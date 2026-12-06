@@ -21,9 +21,11 @@ test('bridge forwards public messages and SSE, keeps token private, rejects unsa
     assert.equal(stream.headers.get('content-type'), 'text/event-stream');
     const reader = stream.body.getReader(); const chunk = await reader.read();
     assert.ok(new TextDecoder().decode(chunk.value).includes('message.accepted')); await reader.cancel();
-    chmodSync(gateway.discoveryPath, 0o644);
-    assert.equal((await bridge.forward('/health')).status, 503);
-    chmodSync(gateway.discoveryPath, 0o600);
+    if (process.platform !== 'win32') {
+      chmodSync(gateway.discoveryPath, 0o644);
+      assert.equal((await bridge.forward('/health')).status, 503);
+      chmodSync(gateway.discoveryPath, 0o600);
+    }
     const info = JSON.parse(readFileSync(gateway.discoveryPath));
     writeFileSync(gateway.discoveryPath, JSON.stringify({ ...info, url: 'http://127.0.0.1:80/redirect' }));
     assert.equal((await bridge.forward('/health')).status, 503);
@@ -68,8 +70,13 @@ test('bridge auto-starts kernel on cold start, deduplicates concurrent callers, 
     assert.equal(r1.status, 200);
     assert.equal(r2.status, 200);
     assert.equal(spawns, 1);
-    // Unsafe discovery must still fail closed without respawning.
-    chmodSync(gateway.discoveryPath, 0o644);
+    // Unsafe/invalid discovery must still fail closed without respawning.
+    if (process.platform !== 'win32') {
+      chmodSync(gateway.discoveryPath, 0o644);
+    } else {
+      const info = JSON.parse(readFileSync(gateway.discoveryPath, 'utf8'));
+      writeFileSync(gateway.discoveryPath, JSON.stringify({ ...info, url: 'http://127.0.0.1:80/redirect' }));
+    }
     assert.equal((await bridge.forward('/health')).status, 503);
     assert.equal(spawns, 1);
   } finally {
