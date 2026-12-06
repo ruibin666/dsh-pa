@@ -37,7 +37,7 @@ From a release directory containing `personal-agent-dsh-bundle-<version>.tgz` an
 Or install directly from a GitHub Release URL:
 
 ```bash
-curl -fsSL https://github.com/3383779675-jpg/dsh-pa/releases/download/v0.3.50/install.sh -o /tmp/dsh-pa-install.sh && bash /tmp/dsh-pa-install.sh https://github.com/3383779675-jpg/dsh-pa/releases/download/v0.3.50/personal-agent-dsh-bundle-0.3.50.tgz
+curl -fsSL https://github.com/ruibin666/dsh-pa/releases/download/v0.3.50/install.sh -o /tmp/dsh-pa-install.sh && bash /tmp/dsh-pa-install.sh https://github.com/ruibin666/dsh-pa/releases/download/v0.3.50/personal-agent-dsh-bundle-0.3.50.tgz
 ```
 
 ### Uninstall

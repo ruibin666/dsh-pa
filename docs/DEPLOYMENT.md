@@ -29,7 +29,7 @@ The installer requires **only DeepSeek Harness Desktop** (it uses the `node` and
 ./install.sh /path/to/personal-agent-dsh-bundle-0.3.50.tgz
 
 # 3. Install directly from a GitHub Release URL
-./install.sh https://github.com/3383779675-jpg/dsh-pa/releases/download/v0.3.50/personal-agent-dsh-bundle-0.3.50.tgz
+./install.sh https://github.com/ruibin666/dsh-pa/releases/download/v0.3.50/personal-agent-dsh-bundle-0.3.50.tgz
 
 # Optional flags / environment overrides
 ./install.sh --no-restart
