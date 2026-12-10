@@ -24,7 +24,7 @@
     "check": "node --check src/plugin.js && node --check src/bridge.js && node --check src/desktop-task-executor.js"
   },
   "dependencies": {
-    "@personal-agent/client": "0.3.58"
+    "@personal-agent/client": "file:../pa-client"
   },
   "license": "MIT",
   "author": "dsh-pa Contributors",
