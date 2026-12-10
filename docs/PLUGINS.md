@@ -1,6 +1,6 @@
 # Plugin Reference
 
-`dsh-pa` is organized as an npm workspace of 16 `@personal-agent/*` plugins grouped into three runtime layers.
+`dsh-pa` is organized as an npm workspace of 17 `@personal-agent/*` plugins grouped into three runtime layers.
 
 ## Desktop Layer (Loaded by `desktop` Profile)
 
@@ -18,7 +18,8 @@
 | `pa-core` | `@personal-agent/core` | SQLite event ledger, idempotent Inbox/Outbox pipeline, message reactions/quotes, unified search, bot profile, and runtime preferences. |
 | `pa-gateway` | `@personal-agent/gateway` | Loopback `127.0.0.1` HTTP + SSE server with bearer-token auth, health endpoint, and atomic `gateway.json` discovery. |
 | `pa-foreground` | `@personal-agent/foreground` | Foreground turn execution via `dsh-base` runner, effort routing, multimodal attachments, and automatic slow-turn handoff to background tasks. |
-| `pa-memory` | `@personal-agent/memory` | Tiered account/bot long-term memory store, candidate distillation, dream consolidation, SSE change notifications, and revision revert. |
+| `pa-memory` | `@personal-agent/memory` | Tiered account/bot long-term memory store, candidate distillation, Wiki entities, SSE change notifications, and revision revert. |
+| `pa-dreaming` | `@personal-agent/dreaming` | Offline sleep-time compute engine: Outbox↔Inbox stimulus-response reflection, Wiki consolidation, Clue→Proactive Rule promotion, provenance checks, budget gating, and rollback. |
 | `pa-tasks` | `@personal-agent/tasks` | Multi-engine background task orchestration, Desktop workspace dispatch, cancellation, and `waiting_user` resume. |
 | `pa-timers` | `@personal-agent/timers` | One-shot timers and recurring calendar schedules (daily, weekdays, weekly, monthly) with pause/resume and version history. |
 | `pa-approvals` | `@personal-agent/approvals` | High-risk command detection, secret redaction, natural-dialogue approval snapshots, and replay/tamper protection. |

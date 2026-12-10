@@ -11,13 +11,14 @@
 - **Full Personal Agent Capabilities**:
   - Unified foreground dialogue with auto-handoff to background tasks (`pa-foreground`, `pa-tasks`)
   - Account-level and bot-level long-term memory with distillation & rollback (`pa-memory`)
+  - Offline sleep-time compute engine for cross-session reflection, Wiki consolidation, and proactive rule evolution (`pa-dreaming`)
   - One-shot and recurring calendar timers & reminders (`pa-timers`)
   - High-risk command interception and natural-dialogue approval flow (`pa-approvals`)
   - Proactive check-ins with quiet hours and daily notification caps (`pa-proactive`)
   - Unified activity feed and real-time bot state aggregation (`pa-activity`, `pa-state`)
   - Pluggable IM channel runtime (`pa-im`)
   - Native Desktop UI with clipboard image/file paste, reactions, quotes, search, activity view, and settings (`pa-desktop-ui`)
-- **Single-Bundle Distribution**: All 16 plugins and runtime launchers pack into one `.tgz` (~300 KB) with a zero-dependency installer that reuses DeepSeek Harness's bundled Node.js and pnpm.
+- **Single-Bundle Distribution**: All 17 plugins and runtime launchers pack into one `.tgz` (~300 KB) with a zero-dependency installer that reuses DeepSeek Harness's bundled Node.js and pnpm.
 
 ## Quick Start
 
@@ -31,13 +32,13 @@
 **macOS / Linux:**
 
 ```bash
-curl -fsSL https://github.com/ruibin666/dsh-pa/releases/download/v0.3.52/install.sh -o /tmp/dsh-pa-install.sh && bash /tmp/dsh-pa-install.sh https://github.com/ruibin666/dsh-pa/releases/download/v0.3.52/personal-agent-dsh-bundle-0.3.52.tgz
+curl -fsSL https://github.com/ruibin666/dsh-pa/releases/download/v0.3.59/install.sh -o /tmp/dsh-pa-install.sh && bash /tmp/dsh-pa-install.sh https://github.com/ruibin666/dsh-pa/releases/download/v0.3.59/personal-agent-dsh-bundle-0.3.59.tgz
 ```
 
 **Windows (PowerShell):**
 
 ```powershell
-Invoke-WebRequest https://github.com/ruibin666/dsh-pa/releases/download/v0.3.52/install.ps1 -OutFile $env:TEMP\dsh-pa-install.ps1; & $env:TEMP\dsh-pa-install.ps1 -Source https://github.com/ruibin666/dsh-pa/releases/download/v0.3.52/personal-agent-dsh-bundle-0.3.52.tgz
+Invoke-WebRequest https://github.com/ruibin666/dsh-pa/releases/download/v0.3.59/install.ps1 -OutFile $env:TEMP\dsh-pa-install.ps1; & $env:TEMP\dsh-pa-install.ps1 -Source https://github.com/ruibin666/dsh-pa/releases/download/v0.3.59/personal-agent-dsh-bundle-0.3.59.tgz
 ```
 
 > Installers automatically verify `SHA256SUMS.txt` when present and stop existing kernels via their `gateway.json` PID before upgrading.
@@ -68,7 +69,7 @@ npm run pack:suite   # Outputs dist/personal-agent-dsh-bundle-<version>.tgz + in
 ## Documentation
 
 - [Architecture Overview](./docs/ARCHITECTURE.md) — Two-process runtime topology, data storage layout, security model, and IPC/HTTP boundaries.
-- [Plugin Reference](./docs/PLUGINS.md) — Responsibility matrix for all 16 `@personal-agent/*` plugins.
+- [Plugin Reference](./docs/PLUGINS.md) — Responsibility matrix for all 17 `@personal-agent/*` plugins.
 - [Configuration & Permissions](./docs/CONFIGURATION.md) — Plugin config options, validation rules, and network/credential/filesystem boundaries.
 - [Packaging & Deployment](./docs/DEPLOYMENT.md) — Building bundles, SHA-256 verification, cross-platform installation, and troubleshooting.
 - [Development Guide](./docs/DEVELOPMENT.md) — Local development workflow, test stages, and coding conventions.

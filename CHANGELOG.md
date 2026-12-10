@@ -2,6 +2,18 @@
 
 All notable changes to `dsh-pa` are documented in this file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.59] - 2026-12-10
+
+### Added
+- **Offline Dreaming engine (`pa-dreaming`)**: new independent sleep-time compute plugin with Outbox↔Inbox stimulus-response pair collection, stateful rolling dream session (`working_notes` + `open_hypotheses`), Wiki entity consolidation & broken-link repair, Clue→Proactive Rule promotion, provenance verification, destructive circuit-breaker staging, daily token/run budget gating, and one-click run rollback via `/api/v1/dreaming/*`.
+- **Bidirectional background tasks & approval sync (`pa-tasks`, `pa-host-bridge`, `pa-core`)**: enhanced DSH task driver, Desktop task executor bridge, and approval state synchronization.
+- **Quiet handoff (`pa-foreground`)**: smoother silent handoff from slow foreground turns into background tasks.
+
+### Fixed
+- **Host bridge dreaming allowlist (`pa-host-bridge`)**: allowlisted `/api/v1/dreaming/status`, `/api/v1/dreaming/runs`, `/api/v1/dreaming/runs/:id`, `/api/v1/dreaming/run`, and `/api/v1/dreaming/runs/:id/rollback`.
+- **Dreaming budget polling (`pa-dreaming`)**: skipped background `tick()` early when daily budget is exhausted instead of writing repeated `skipped_budget` run records.
+- **Workspace dependency alignment (`pa-host-bridge`)**: switched internal `@personal-agent/client` dependency to `file:../pa-client` and refreshed `package-lock.json`.
+
 ## [0.3.53] - 2026-12-06
 
 ### Fixed

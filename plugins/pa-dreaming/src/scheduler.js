@@ -319,6 +319,7 @@ export class DreamingEngine {
 
   async tick(now = new Date()) {
     if (!this.config.enabled || this._running) return { ok: true, skipped: true, reason: 'disabled_or_running' };
+    if (!this.store.dailyUsage(now).within_budget) return { ok: true, skipped: true, reason: 'budget_exceeded' };
     const watermark = this.store.getWatermark();
     const material = collectDreamMaterial(this.core, this.memory, watermark, { now });
 

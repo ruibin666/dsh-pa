@@ -86,3 +86,25 @@ test('bridge auto-starts kernel on cold start, deduplicates concurrent callers, 
     rmSync(home, { recursive: true, force: true });
   }
 });
+
+test('host bridge allowlists dreaming routes and rejects unknown dreaming paths', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'pa-bridge-dreaming-'));
+  const bridge = new HostBridge({ home, accountId: 'acc', botId: 'bot', autoStart: false });
+  try {
+    for (const [method, path] of [
+      ['GET', '/api/v1/dreaming/status'],
+      ['GET', '/api/v1/dreaming/runs?limit=10'],
+      ['GET', '/api/v1/dreaming/runs/run_123'],
+      ['POST', '/api/v1/dreaming/run'],
+      ['POST', '/api/v1/dreaming/runs/run_123/rollback'],
+    ]) {
+      const res = await bridge.forward(path, { method, ...(method === 'POST' ? { body: {} } : {}) });
+      assert.equal(res.status, 503, `${method} ${path} should pass allowlist and fail with 503 when kernel is offline`);
+    }
+    const denied = await bridge.forward('/api/v1/dreaming/unknown', { method: 'GET' });
+    assert.equal(denied.status, 403);
+  } finally {
+    bridge.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
