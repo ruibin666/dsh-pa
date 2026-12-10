@@ -1,0 +1,51 @@
+{
+  "name": "@personal-agent/dreaming",
+  "version": "0.3.59",
+  "private": true,
+  "type": "module",
+  "description": "离线睡眠时计算（Dreaming）：Outbox-Inbox 反应反思、记忆整合、持久短上下文与回滚审计",
+  "main": "./src/plugin.js",
+  "exports": {
+    ".": "./src/plugin.js"
+  },
+  "files": [
+    "src",
+    "cordis.patch.yml"
+  ],
+  "engines": {
+    "dsh": ">=0.2.2-rc.5 <0.3.0"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "check": "node --check src/store.js && node --check src/collector.js && node --check src/consolidator.js && node --check src/verifier.js && node --check src/scheduler.js && node --check src/plugin.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "@personal-agent/core": "file:../pa-core",
+    "@personal-agent/memory": "file:../pa-memory",
+    "@personal-agent/proactive": "file:../pa-proactive",
+    "yaml": "^2.7.0"
+  },
+  "license": "MIT",
+  "author": "dsh-pa Contributors",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ruibin666/dsh-pa.git"
+  },
+  "homepage": "https://github.com/ruibin666/dsh-pa#readme",
+  "bugs": {
+    "url": "https://github.com/ruibin666/dsh-pa/issues"
+  },
+  "keywords": [
+    "deepseek-harness",
+    "dsh",
+    "dsh-plugin",
+    "personal-agent",
+    "ai-agent",
+    "dreaming"
+  ]
+}

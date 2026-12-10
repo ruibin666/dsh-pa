@@ -77,7 +77,7 @@ export class TaskExecutorHub {
     }
     return sent;
   }
-  dispatch(engine, payload, { signal, onMeta } = {}) {
+  dispatch(engine, payload, { signal, onMeta, onProgress } = {}) {
     const client = this._pickClient(engine);
     if (!client) return Promise.reject(new Error('desktop_executor_unavailable'));
     const jobId = randomUUID();
@@ -98,6 +98,7 @@ export class TaskExecutorHub {
       this.jobs.set(jobId, {
         clientId: client.id,
         onMeta,
+        onProgress,
         resolve: result => {
           signal?.removeEventListener('abort', onAbort);
           resolve(result);
@@ -123,6 +124,12 @@ export class TaskExecutorHub {
     const job = this.jobs.get(jobId);
     if (!job) throw new CoreError('executor_job_not_found', 404);
     job.onMeta?.(meta);
+    return { ok: true, job_id: jobId };
+  }
+  reportProgress(jobId, progress = {}) {
+    const job = this.jobs.get(jobId);
+    if (!job) throw new CoreError('executor_job_not_found', 404);
+    job.onProgress?.(progress);
     return { ok: true, job_id: jobId };
   }
   complete(jobId, result = {}) {

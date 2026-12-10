@@ -84,16 +84,18 @@ test('pa-im handles WeChat receive, quote resolution, media attachments, Outbox 
     assert.equal(run1.payload.attachment_ids.length, 1);
     assert.equal(run1.payload.reply_target.platform, 'weixin');
 
-    // Holding message must NOT be forwarded to WeChat; final reply WITH attachment MUST be forwarded
+    // Both holding (quick response) and final reply WITH attachment MUST be forwarded to WeChat in order
     core.publishHolding(run1.id, '稍等我看一下');
     const outAtt = core.storeAttachment('result.txt', 'text/plain', Buffer.from('verified output'));
     core.publish(run1.id, '已看完图片，这是结果', { attachments: [outAtt.id] });
 
-    await waitFor(() => sentTexts.length === 1 && sentFiles.length === 1);
-    assert.equal(sentTexts[0].text, '已看完图片，这是结果');
+    await waitFor(() => sentTexts.length === 2 && sentFiles.length === 1);
+    assert.equal(sentTexts[0].text, '稍等我看一下');
     assert.equal(sentTexts[0].contextToken, 'ctx-token-1');
+    assert.equal(sentTexts[1].text, '已看完图片，这是结果');
+    assert.equal(sentTexts[1].contextToken, 'ctx-token-1');
     assert.equal(sentFiles[0].name, 'result.txt');
-    const botWeixinMsgId = sentTexts[0].messageId;
+    const botWeixinMsgId = sentTexts[1].messageId;
 
     // 2. User quotes the Bot's previous reply on WeChat with partial quote
     incomingQueue.push({
@@ -120,9 +122,9 @@ test('pa-im handles WeChat receive, quote resolution, media attachments, Outbox 
     core.postEvent({ id: 'timer_1', source: 'timers', payload: { type: 'timer.fired', title: '下课提醒' } });
     const run3 = core.claim();
     core.publish(run3.id, '下课啦！现在是晚上 7 点');
-    await waitFor(() => sentTexts.length === 2);
-    assert.equal(sentTexts[1].text, '下课啦！现在是晚上 7 点');
-    assert.equal(sentTexts[1].contextToken, 'ctx-token-2');
+    await waitFor(() => sentTexts.length === 3);
+    assert.equal(sentTexts[2].text, '下课啦！现在是晚上 7 点');
+    assert.equal(sentTexts[2].contextToken, 'ctx-token-2');
 
     // Disable proactive forwarding -> timer reminder is NOT sent to WeChat
     im.store.updateSettings(conn.id, { forward_proactive: false });
@@ -130,7 +132,7 @@ test('pa-im handles WeChat receive, quote resolution, media attachments, Outbox 
     const run4 = core.claim();
     core.publish(run4.id, '该做晚间复盘了');
     await new Promise(r => setTimeout(r, 120));
-    assert.equal(sentTexts.length, 2);
+    assert.equal(sentTexts.length, 3);
   } finally {
     await im.dispose();
     core.close();

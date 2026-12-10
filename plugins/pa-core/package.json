@@ -1,6 +1,6 @@
 {
   "name": "@personal-agent/core",
-  "version": "0.3.53",
+  "version": "0.3.59",
   "private": true,
   "type": "module",
   "description": "总账本",

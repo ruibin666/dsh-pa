@@ -75,7 +75,24 @@ export function buildBackgroundAccountContext(ctx) {
   }
 }
 
-async function runOnLocalDshAgent(task, { signal, core, ctx, db, workspaceDir }) {
+export function formatTaskAttachmentsBlock(core, task) {
+  let ids = [];
+  try { ids = JSON.parse(task?.attachment_ids || '[]'); } catch { ids = []; }
+  if (!Array.isArray(ids) || !ids.length) return '';
+  const lines = ['## Handed-Over Conversation Attachments'];
+  for (const id of ids) {
+    try {
+      const meta = core.attachment(id);
+      const localPath = join(core.attachmentDir, `${id}.bin`);
+      lines.push(`- [${id}] ${meta.name} (${meta.media_type}, ${meta.size} bytes) path=${localPath}`);
+    } catch {
+      lines.push(`- [${id}] (missing)`);
+    }
+  }
+  return lines.join('\n');
+}
+
+async function runOnLocalDshAgent(task, { signal, core, ctx, db, workspaceDir, reportProgress }) {
   const agents = getOptionalService(ctx, 'agents');
   if (!agents || typeof agents.create !== 'function') {
     throw new Error('dsh_agents_unavailable');
@@ -95,7 +112,96 @@ async function runOnLocalDshAgent(task, { signal, core, ctx, db, workspaceDir })
       name: 'pa-background-task-protocol',
       order: 900,
       interpolate: false,
-      text: 'You are the background task execution engine of Dot on DeepSeek Harness. Work thoroughly in the workspace using native tools. When finished or blocked waiting for user input, call report_task_progress with your verified findings.',
+      text: 'You are the background task execution engine of Dot on DeepSeek Harness. Work thoroughly in the workspace using native tools. You can use read_foreground_history, list_foreground_attachments, read_bot_profile, and search_account_memory whenever you need conversation context, files, or user preferences. When finished or blocked waiting for user input, call report_task_progress with your verified findings.',
+    });
+    agentCtx.tools?.register?.({
+      name: 'read_foreground_history',
+      description: 'Read recent public foreground conversation messages (optionally filtered by a keyword query).',
+      parameters: {
+        type: 'object',
+        properties: {
+          limit: { type: 'integer', description: 'Max number of recent messages to return (default 20, max 50).' },
+          query: { type: 'string', description: 'Optional keyword to filter messages.' },
+        },
+        additionalProperties: false,
+      },
+      output: { schema: { type: 'string' }, render: (_args, v) => [{ type: 'text', text: String(v) }] },
+      async execute(args = {}) {
+        const limit = Math.max(1, Math.min(50, Number(args.limit) || 20));
+        const q = typeof args.query === 'string' ? args.query.trim().toLowerCase() : '';
+        const history = typeof core.completedHistory === 'function' ? core.completedHistory() : (core.history?.() ?? []);
+        const filtered = q
+          ? history.filter(m => String(m.content ?? '').toLowerCase().includes(q))
+          : history;
+        const slice = filtered.slice(-limit).map(m => ({
+          seq: m.seq,
+          role: m.role,
+          kind: m.kind,
+          content: String(m.content ?? '').slice(0, 1200),
+          created_at: m.created_at,
+          ...(Array.isArray(m.attachments) && m.attachments.length ? { attachments: m.attachments.map(a => ({ id: a.id, name: a.name, media_type: a.media_type })) } : {}),
+        }));
+        return JSON.stringify({ count: slice.length, items: slice });
+      },
+    });
+    agentCtx.tools?.register?.({
+      name: 'list_foreground_attachments',
+      description: 'List recent attachments from the foreground conversation along with their local file paths.',
+      parameters: {
+        type: 'object',
+        properties: {
+          limit: { type: 'integer', description: 'Max number of attachments to return (default 15, max 50).' },
+        },
+        additionalProperties: false,
+      },
+      output: { schema: { type: 'string' }, render: (_args, v) => [{ type: 'text', text: String(v) }] },
+      async execute(args = {}) {
+        const limit = Math.max(1, Math.min(50, Number(args.limit) || 15));
+        const rows = core.db?.prepare?.(
+          'SELECT id, name, media_type, size, created_at FROM attachments ORDER BY created_at DESC LIMIT ?',
+        )?.all(limit) ?? [];
+        const items = rows.map(r => ({
+          id: r.id,
+          name: r.name,
+          media_type: r.media_type,
+          size: Number(r.size ?? 0),
+          path: join(core.attachmentDir, `${r.id}.bin`),
+          created_at: r.created_at,
+        }));
+        return JSON.stringify({ count: items.length, items });
+      },
+    });
+    agentCtx.tools?.register?.({
+      name: 'read_bot_profile',
+      description: 'Read the current Bot profile, workspace directory, and identity metadata.',
+      parameters: { type: 'object', properties: {}, additionalProperties: false },
+      output: { schema: { type: 'string' }, render: (_args, v) => [{ type: 'text', text: String(v) }] },
+      async execute() {
+        return JSON.stringify({
+          bot_id: core.botId,
+          workspace_dir: workspaceDir,
+          profile: core.desktopProfile?.() ?? {},
+        });
+      },
+    });
+    agentCtx.tools?.register?.({
+      name: 'search_account_memory',
+      description: 'Read or search account-level background memory and preferences.',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'Optional keyword to filter memory lines.' },
+        },
+        additionalProperties: false,
+      },
+      output: { schema: { type: 'string' }, render: (_args, v) => [{ type: 'text', text: String(v) }] },
+      async execute(args = {}) {
+        const summary = buildBackgroundAccountContext(ctx);
+        const q = typeof args.query === 'string' ? args.query.trim().toLowerCase() : '';
+        if (!q) return summary || '(no account memory recorded)';
+        const matched = summary.split('\n').filter(line => line.toLowerCase().includes(q));
+        return matched.length ? matched.join('\n') : '(no matching memory entries)';
+      },
     });
     agentCtx.tools?.register?.({
       name: 'report_task_progress',
@@ -185,18 +291,30 @@ async function runOnLocalDshAgent(task, { signal, core, ctx, db, workspaceDir })
     return next();
   });
   const offToolResult = agentCtx.on?.('tools/result', (exec, result) => {
-    if (exec?.agent === agent && replayingCallId && exec.callId === replayingCallId) {
+    if (exec?.agent !== agent) return;
+    if (replayingCallId && exec.callId === replayingCallId) {
       replayResult = {
         isError: Boolean(result?.isError),
         output: extractText(result?.content),
       };
     }
+    reportProgress?.({
+      step: {
+        kind: 'tool',
+        tool: exec.name,
+        isError: Boolean(result?.isError),
+        summary: extractText(result?.content).slice(0, 300),
+      },
+    });
   });
   const offSession = agentCtx.on?.('session/event', (session, event) => {
     if (session !== agent.session) return;
     if (event.type === 'assistant/message') {
       const text = extractText(event.data?.message?.content);
-      if (text) finalText = text;
+      if (text) {
+        finalText = text;
+        reportProgress?.({ progress_text: text.slice(0, 1200) });
+      }
     }
     if (event.type === 'turn/end' && event.data?.reason?.kind === 'error' && !parkedApproval) {
       failure = event.data.reason.error ?? new Error('task_turn_error');
@@ -245,9 +363,11 @@ async function runOnLocalDshAgent(task, { signal, core, ctx, db, workspaceDir })
       }
     }
     const bgContext = !task.followup_input ? buildBackgroundAccountContext(ctx) : '';
+    const attachmentsBlock = !task.followup_input ? formatTaskAttachmentsBlock(core, task) : '';
+    const extraBlocks = [attachmentsBlock, bgContext].filter(Boolean).join('\n\n');
     const promptBody = task.followup_input
       ? `Task Subject: ${task.subject}\n\nPrevious Progress:\n${task.progress_text || '(none)'}\n\nNew User Input / Additional Instruction:\n${task.followup_input}${approvalReceiptBlock}`
-      : `Task Subject: ${task.subject}\n\nInstruction:\n${task.instruction}${bgContext ? `\n\n${bgContext}` : ''}`;
+      : `Task Subject: ${task.subject}\n\nInstruction:\n${task.instruction}${extraBlocks ? `\n\n${extraBlocks}` : ''}`;
     await agent.followup({
       id: randomUUID(),
       role: 'user',
@@ -262,7 +382,13 @@ async function runOnLocalDshAgent(task, { signal, core, ctx, db, workspaceDir })
     if (!finalText.trim()) {
       return { status: 'failed', summary: 'background_task_no_output' };
     }
-    return { status: 'completed', summary: finalText };
+    const trimmedFinal = finalText.trim();
+    const waitingPrefixMatch = trimmedFinal.match(/^\[WAITING_USER\]\s*/i);
+    if (waitingPrefixMatch) {
+      const cleaned = trimmedFinal.slice(waitingPrefixMatch[0].length).trim() || 'Background task is waiting for user input.';
+      return { status: 'waiting_user', summary: cleaned, next_step: cleaned.slice(0, 1000) };
+    }
+    return { status: 'completed', summary: trimmedFinal };
   } finally {
     signal.removeEventListener('abort', onAbort);
     try { offPreExecute?.(); } catch {}
@@ -284,7 +410,7 @@ export function createDshDriver({ executorHub } = {}) {
         mode: executorHub?.hasExecutor('dsh') ? 'desktop_native' : 'local_fallback',
       };
     },
-    async run(task, { signal, core, ctx, db, updateMeta }) {
+    async run(task, { signal, core, ctx, db, updateMeta, reportProgress }) {
       const workspaceDir = task.cwd || defaultBotWorkspaceDir(core);
       const workspaceTitle = task.workspace_title || resolveBotWorkspaceTitle(core);
       mkdirSync(workspaceDir, { recursive: true, mode: 0o700 });
@@ -301,9 +427,13 @@ export function createDshDriver({ executorHub } = {}) {
           workspace_title: workspaceTitle,
         });
         const bgContext = !task.followup_input ? buildBackgroundAccountContext(ctx) : '';
-        const effectiveInstruction = bgContext
-          ? `${task.instruction}\n\n${bgContext}`
+        const attachmentsBlock = !task.followup_input ? formatTaskAttachmentsBlock(core, task) : '';
+        const extraBlocks = [attachmentsBlock, bgContext].filter(Boolean).join('\n\n');
+        const effectiveInstruction = extraBlocks
+          ? `${task.instruction}\n\n${extraBlocks}`
           : task.instruction;
+        const approvals = getOptionalService(ctx, 'paApprovals');
+        const permissionMode = typeof approvals?.permissionMode === 'function' ? approvals.permissionMode() : '';
         const result = await executorHub.dispatch('dsh', {
           task_id: task.id,
           session_id: task.external_session_id || task.session_id,
@@ -313,6 +443,7 @@ export function createDshDriver({ executorHub } = {}) {
           progress_text: task.progress_text || '',
           cwd: workspaceDir,
           workspace_title: workspaceTitle,
+          ...(permissionMode ? { permission_mode: permissionMode } : {}),
           ...(selection?.provider && selection?.model ? {
             model: {
               provider: selection.provider,
@@ -328,6 +459,7 @@ export function createDshDriver({ executorHub } = {}) {
             ...(meta.workspace_title ? { workspace_title: meta.workspace_title } : {}),
             ...(meta.cwd ? { cwd: meta.cwd } : {}),
           }),
+          onProgress: progress => reportProgress?.(progress),
         });
         if (result?.external_session_id || result?.workspace_id) {
           updateMeta({
@@ -346,7 +478,7 @@ export function createDshDriver({ executorHub } = {}) {
         workspace_title: workspaceTitle,
         external_session_id: task.session_id,
       });
-      return runOnLocalDshAgent(task, { signal, core, ctx, db, workspaceDir });
+      return runOnLocalDshAgent(task, { signal, core, ctx, db, workspaceDir, reportProgress });
     },
   };
 }

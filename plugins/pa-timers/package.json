@@ -1,6 +1,6 @@
 {
   "name": "@personal-agent/timers",
-  "version": "0.3.53",
+  "version": "0.3.59",
   "private": true,
   "type": "module",
   "description": "日程与定时提醒（到期投递 Inbox 唤醒前台）",

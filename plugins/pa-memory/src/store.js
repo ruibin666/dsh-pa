@@ -44,6 +44,7 @@ export class MemoryStore {
     this.candidatesFile = join(this.accountMemDir, 'candidates.json');
     this.dreamFile = join(this.botMemDir, 'dream-state.json');
     this.changeLogFile = join(this.botMemDir, 'change-log.json');
+    this.wikiFile = join(this.accountMemDir, 'wiki-entities.json');
   }
   readAccount() {
     return readJson(this.accountFile, () => ({ version: 1, topics: {} }));
@@ -62,6 +63,67 @@ export class MemoryStore {
   }
   readChangeLog() {
     return readJson(this.changeLogFile, () => ({ version: 1, items: [] }));
+  }
+  readWiki() {
+    return readJson(this.wikiFile, () => ({ version: 1, entities: {} }));
+  }
+  listEntities({ kind } = {}) {
+    const entities = Object.values(this.readWiki().entities);
+    const filtered = kind ? entities.filter(e => e.kind === kind) : entities;
+    return filtered.sort((a, b) => String(b.updated_at ?? '').localeCompare(String(a.updated_at ?? '')));
+  }
+  readEntity(slug) {
+    const key = typeof slug === 'string' ? slug.trim().toLowerCase() : '';
+    if (!key) return null;
+    return this.readWiki().entities[key] ?? null;
+  }
+  upsertEntity({ slug, title, kind = 'topic', summary, body, links = [], evidence = [] } = {}) {
+    const key = typeof slug === 'string' ? slug.trim().toLowerCase().replace(/[^a-z0-9_\-:.]/g, '-') : '';
+    if (!key) throw new CoreError('invalid_entity_slug');
+    const cleanBody = typeof body === 'string' ? body.trim() : '';
+    if (!cleanBody) throw new CoreError('invalid_entity_body');
+    const data = this.readWiki();
+    const prev = data.entities[key] ?? null;
+    const cleanLinks = Array.isArray(links)
+      ? [...new Set(links.map(l => String(l ?? '').trim().toLowerCase()).filter(l => l && l !== key))].slice(0, 30)
+      : (prev?.links ?? []);
+    const now = new Date().toISOString();
+    const entry = {
+      slug: key,
+      title: typeof title === 'string' && title.trim() ? title.trim().slice(0, 120) : (prev?.title ?? key),
+      kind: typeof kind === 'string' && kind.trim() ? kind.trim().slice(0, 32) : (prev?.kind ?? 'topic'),
+      summary: typeof summary === 'string' && summary.trim() ? summary.trim().slice(0, 160) : cleanBody.slice(0, 120),
+      body: cleanBody.slice(0, 8000),
+      links: cleanLinks,
+      evidence: Array.isArray(evidence) ? [...new Set([...(prev?.evidence ?? []), ...evidence.map(String)])].slice(-20) : (prev?.evidence ?? []),
+      revision: (prev?.revision ?? 0) + 1,
+      updated_at: now,
+    };
+    data.entities[key] = entry;
+    atomicJson(this.wikiFile, data);
+    return { entity: entry, previous: prev };
+  }
+  deleteEntity(slug) {
+    const key = typeof slug === 'string' ? slug.trim().toLowerCase() : '';
+    if (!key) throw new CoreError('invalid_entity_slug');
+    const data = this.readWiki();
+    const prev = data.entities[key] ?? null;
+    if (!prev) return { deleted: false, slug: key };
+    delete data.entities[key];
+    atomicJson(this.wikiFile, data);
+    return { deleted: true, slug: key, previous: prev };
+  }
+  findBrokenLinks() {
+    const entities = this.readWiki().entities;
+    const broken = [];
+    for (const entity of Object.values(entities)) {
+      for (const target of entity.links ?? []) {
+        if (!Object.prototype.hasOwnProperty.call(entities, target)) {
+          broken.push({ from: entity.slug, missing: target });
+        }
+      }
+    }
+    return broken;
   }
   _recordChange({ scope, key, action, summary, prevEntry, nextEntry, changedAt }) {
     const changeId = randomUUID();
@@ -405,11 +467,16 @@ export class MemoryStore {
     const accountIndex = Object.entries(this.readAccount().topics).slice(0, 30);
     const botIndex = Object.entries(this.readBot().notes).slice(0, 20);
     const reported = this.listReported({ limit: 6 });
-    if (!accountIndex.length && !botIndex.length && !reported.length) return '';
-    const lines = ['## Personal Memory Index (call memory_read for full details)'];
+    const wikiEntities = this.listEntities().slice(0, 15);
+    if (!accountIndex.length && !botIndex.length && !reported.length && !wikiEntities.length) return '';
+    const lines = ['## Personal Memory Index (call memory_read or memory_wiki_read for full details)'];
     if (accountIndex.length) {
       lines.push('About the user (account memory, objective third-person facts & standing preferences):');
       for (const [k, v] of accountIndex) lines.push(`- ${k}: ${v.summary}`);
+    }
+    if (wikiEntities.length) {
+      lines.push('Structured knowledge wiki (call memory_wiki_read(slug) for full page):');
+      for (const e of wikiEntities) lines.push(`- [${e.slug}] ${e.title}: ${e.summary}`);
     }
     if (botIndex.length) {
       lines.push('Bot working notes (first-person task context, project pointers & collaboration notes):');
@@ -518,6 +585,18 @@ export function attachMemory(core, gateway, { dreamIntervalMs = 6 * 3600_000 } =
       },
     }),
     core.registerTool({
+      name: 'memory_wiki_read',
+      description: 'Read a structured knowledge wiki entity page by slug, or list all wiki entity summaries when slug is omitted.',
+      parameters: {
+        type: 'object',
+        properties: {
+          slug: { type: 'string', description: 'Entity slug to read (omit to list all wiki entities).' },
+        },
+        additionalProperties: false,
+      },
+      execute: args => args?.slug ? { entity: store.readEntity(args.slug) } : { entities: store.listEntities().map(e => ({ slug: e.slug, title: e.title, kind: e.kind, summary: e.summary, links: e.links })) },
+    }),
+    core.registerTool({
       name: 'memory_dream',
       description: 'Run offline memory consolidation (Dreaming): deduplicate pending candidates against saved memory, prune stale reported alerts, and surface outdated bot working notes.',
       parameters: {
@@ -542,6 +621,8 @@ export function attachMemory(core, gateway, { dreamIntervalMs = 6 * 3600_000 } =
       gateway.registerRoute({ method: 'GET', path: '/api/v1/memory/dream', handler: () => store.readDreamState() }),
       gateway.registerRoute({ method: 'POST', path: '/api/v1/memory/dream', handler: ({ body }) => store.dream({ maxAgeDays: body?.max_age_days, dryRun: Boolean(body?.dry_run) }) }),
       gateway.registerRoute({ method: 'POST', path: '/api/v1/memory/revert', handler: ({ body }) => store.revertChange(body?.change_id) }),
+      gateway.registerRoute({ method: 'GET', path: '/api/v1/memory/wiki', handler: ({ url }) => ({ entities: store.listEntities({ kind: url.searchParams.get('kind') ?? undefined }), broken_links: store.findBrokenLinks() }) }),
+      gateway.registerRoute({ method: 'POST', path: '/api/v1/memory/wiki', handler: ({ body }) => store.upsertEntity(body) }),
     );
   }
   return { store, dispose() { for (const off of cleanups.reverse()) off?.(); } };

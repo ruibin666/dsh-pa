@@ -361,8 +361,8 @@ export class Core {
       FROM outbox o
       JOIN runs r ON r.id = o.run_id
       JOIN inbox i ON i.id = r.event_id
-      LEFT JOIN messages m ON m.run_id = o.run_id AND m.role = 'assistant' AND m.kind = 'final'
-      WHERE o.seq > ? AND o.kind = 'final'
+      LEFT JOIN messages m ON m.run_id = o.run_id AND m.role = 'assistant' AND m.kind = o.kind
+      WHERE o.seq > ? AND o.kind IN ('holding', 'final')
       ORDER BY o.seq ASC
       LIMIT ?
     `).all(safeAfter, safeLimit);
@@ -387,6 +387,7 @@ export class Core {
       return {
         seq: Number(row.seq),
         run_id: row.run_id,
+        kind: row.kind,
         event_id: row.event_id,
         message_seq: row.message_seq ? Number(row.message_seq) : null,
         text: row.text,

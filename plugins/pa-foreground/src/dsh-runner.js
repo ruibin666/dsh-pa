@@ -75,28 +75,28 @@ function buildAutoHandoffTask({ batched, handoffSteps, reasoningNotes, draftText
     ? `reached step threshold (${handoffSteps.length} tool steps, ~${elapsedSec}s)`
     : `exceeded foreground time budget (~${elapsedSec}s, ${handoffSteps.length} tool steps)`;
   if (handoffSteps.length) {
-    const lines = handoffSteps.slice(-10).map((s, idx) => {
+    const lines = handoffSteps.slice(-6).map((s, idx) => {
       const status = s.isError ? 'ERROR' : 'OK';
-      const args = s.args ? ` args=${s.args}` : '';
-      const excerpt = s.excerpt ? `\n  output: ${s.excerpt}` : '';
+      const args = s.args ? ` ${String(s.args).replace(/\s+/g, ' ').slice(0, 80)}` : '';
+      const excerpt = s.excerpt ? ` -> ${String(s.excerpt).replace(/\s+/g, ' ').slice(0, 80)}` : '';
       return `${idx + 1}. [${status}] ${s.tool}${args}${excerpt}`;
     });
-    sections.push(`Foreground Work Already Completed Before Auto-Handoff (${triggerLabel}):\n${lines.join('\n')}`);
+    sections.push(`Foreground Steps Already Run (${triggerLabel}):\n${lines.join('\n')}`);
   } else {
-    sections.push(`Auto-Handoff Context:\nForeground execution ${triggerLabel} before completing a final reply.`);
+    sections.push(`Auto-Handoff Context:\nForeground ${triggerLabel} before finishing.`);
   }
   if (reasoningNotes.length) {
-    sections.push(`Latest Foreground Reasoning / Clues:\n${reasoningNotes.slice(-2).join('\n---\n').slice(0, 1600)}`);
+    sections.push(`Latest Clue:\n${String(reasoningNotes.at(-1) ?? '').replace(/\s+/g, ' ').slice(0, 300)}`);
   }
   if (draftText) {
-    sections.push(`Partial Draft Answer (not yet sent to user):\n${draftText.slice(0, 1200)}`);
+    sections.push(`Partial Draft:\n${String(draftText).replace(/\s+/g, ' ').slice(0, 300)}`);
   }
   sections.push(
-    'Continuation Instructions:\n' +
-    'Continue directly from the completed foreground findings above without repeating already-succeeded searches or commands. ' +
-    'Verify thoroughly and produce the complete final answer (and save/present any deliverable files if appropriate).',
+    'Continuation:\n' +
+    'Continue directly from the goal above without repeating already-succeeded steps. ' +
+    'Use read_foreground_history, list_foreground_attachments, or workspace files if you need fuller context.',
   );
-  const instruction = sections.join('\n\n').slice(0, 15000);
+  const instruction = sections.join('\n\n').slice(0, 2000);
   return { subject, instruction };
 }
 
@@ -262,6 +262,9 @@ export function formatRunPrompt(completedMessages, currentInput, now = new Date(
   }
   if (currentInput.background_task_approval_handoff) {
     parts.push('## Background Task Approval Resumed\n' + formatPayloadLines(currentInput.background_task_approval_handoff).join('\n'));
+  }
+  if (currentInput.background_task_watchdog) {
+    parts.push('## Background Task Watchdog Review\n' + formatPayloadLines(currentInput.background_task_watchdog).join('\n'));
   }
   return parts.join('\n\n');
 }
@@ -705,6 +708,37 @@ export function createDshForegroundRunner(ctx, core, options = {}) {
 
       const turnStartedAt = Date.now();
       const tasksService = options.tasks ?? getOptionalService(ctx, 'paTasks');
+      if (
+        batched.length === 1 &&
+        batched[0]?.source === 'tasks' &&
+        batched[0]?.payload?.type === 'task.watchdog' &&
+        tasksService &&
+        typeof tasksService.get === 'function'
+      ) {
+        const wdPayload = batched[0].payload;
+        let currentTask = null;
+        try { currentTask = tasksService.get(wdPayload.task_id); } catch { currentTask = null; }
+        if (!currentTask || !['queued', 'running', 'waiting_user'].includes(currentTask.status)) {
+          core.journal(run.id, 'task_watchdog.settled', {
+            task_id: wdPayload.task_id,
+            status: currentTask?.status ?? 'missing',
+          });
+          core.completeQuietly(run.id, 'task_watchdog_already_settled');
+          return;
+        }
+        const nextCheckIndex = Math.max(1, Math.trunc(Number(wdPayload.check_index ?? 1))) + 1;
+        tasksService.scheduleWatchdog?.(currentTask.id, { checkIndex: nextCheckIndex });
+        currentInput.background_task_watchdog = {
+          task_id: currentTask.id,
+          subject: currentTask.subject,
+          status: currentTask.status,
+          check_index: Number(wdPayload.check_index ?? 1),
+          updated_at: currentTask.updated_at,
+          ...(currentTask.next_step ? { next_step: currentTask.next_step } : {}),
+          ...(currentTask.progress_text ? { progress_text: String(currentTask.progress_text).slice(0, 1200) } : {}),
+          guidance: 'Scheduled watchdog check for an active background task. If it is waiting_user or appears stuck/needs attention, proactively update or ask the user; if it is progressing normally with nothing new to report, call finish_quietly without disturbing the user.',
+        };
+      }
       const canAutoHandoff = Boolean(isChat && tasksService && typeof tasksService.start === 'function');
       const autoHandoffMs = canAutoHandoff ? resolveAutoHandoffMs(options.autoHandoffMs, process.env, core.runtimePreferences?.()?.autoHandoffMs) : 0;
       const autoHandoffMaxSteps = canAutoHandoff ? resolveAutoHandoffMaxSteps(options.autoHandoffMaxSteps, process.env) : 0;
@@ -724,6 +758,7 @@ export function createDshForegroundRunner(ctx, core, options = {}) {
         replayResult: null,
         autoHandoff: null,
         delegatedBackgroundTask: false,
+        softHandoff: null,
         holdingPublished: false,
         completedToolSteps: 0,
         handoffSteps: [],
@@ -749,7 +784,12 @@ export function createDshForegroundRunner(ctx, core, options = {}) {
       const agentCtx = liveAgent.ctx ?? ctx;
       const approvals = options.approvals ?? getOptionalService(ctx, 'paApprovals');
 
-      const triggerAutoHandoff = reason => {
+      const softHandoffGraceMs = Number.isFinite(Number(options.softHandoffGraceMs))
+        ? Math.max(0, Math.trunc(Number(options.softHandoffGraceMs)))
+        : 10_000;
+      let hardHandoffTimer = null;
+
+      const executeHardHandoff = reason => {
         if (!canAutoHandoff || turn.autoHandoff || turn.parkedApproval || turn.quiet || turn.explicitText || turn.delegatedBackgroundTask) return false;
         turn.autoHandoff = { reason, elapsed_ms: Date.now() - turnStartedAt };
         core.journal(run.id, 'auto_handoff.triggered', {
@@ -759,6 +799,34 @@ export function createDshForegroundRunner(ctx, core, options = {}) {
         });
         try { liveAgent.cancel?.({ kind: 'hook', reason: 'PA foreground auto-handoff to background task' }); } catch {}
         return true;
+      };
+
+      const triggerAutoHandoff = reason => {
+        if (!canAutoHandoff || turn.autoHandoff || turn.softHandoff || turn.parkedApproval || turn.quiet || turn.explicitText || turn.delegatedBackgroundTask) return false;
+        if (softHandoffGraceMs > 0) {
+          turn.softHandoff = { reason, elapsed_ms: Date.now() - turnStartedAt };
+          core.journal(run.id, 'auto_handoff.soft_requested', {
+            reason,
+            elapsed_ms: turn.softHandoff.elapsed_ms,
+            tool_steps: turn.completedToolSteps,
+            grace_ms: softHandoffGraceMs,
+          });
+          if (typeof liveAgent.steer === 'function') {
+            try {
+              void liveAgent.steer(hostUserMessage(
+                '[System] Foreground time budget reached. Call start_background_task now with a concise, self-contained brief (goal, key clues, deliverables, and attachment_ids if needed), then call finish_quietly without sending a handoff notice.',
+                { kind: 'pa-soft-handoff' },
+              ));
+            } catch {}
+          }
+          hardHandoffTimer = setTimeout(() => {
+            executeHardHandoff(reason);
+          }, softHandoffGraceMs);
+          hardHandoffTimer.unref?.();
+          cleanups.push(() => { if (hardHandoffTimer) { clearTimeout(hardHandoffTimer); hardHandoffTimer = null; } });
+          return true;
+        }
+        return executeHardHandoff(reason);
       };
 
       let autoHandoffTimer = null;
@@ -798,6 +866,12 @@ export function createDshForegroundRunner(ctx, core, options = {}) {
         if (exec?.agent !== liveAgent) return next();
         if (turn.parkedApproval) return { kind: 'deny', reason: 'Run parked for user approval' };
         if (turn.autoHandoff) return { kind: 'deny', reason: 'Run handed off to background task' };
+        if (turn.softHandoff && !['start_background_task', 'finish_quietly', 'send_message'].includes(exec.name)) {
+          return {
+            kind: 'deny',
+            reason: 'Foreground time budget reached. Call start_background_task now with your own self-contained brief (goal, clues found so far, deliverables, and attachment_ids if needed), then call finish_quietly without sending a robotic handoff notice.',
+          };
+        }
         if (approvals && exec.callId !== turn.replayingCallId) {
           const decision = approvals.check(exec.name, exec.arguments ?? {});
           if (decision.kind === 'deny') return decision;
@@ -1061,13 +1135,7 @@ export function createDshForegroundRunner(ctx, core, options = {}) {
             elapsed_ms: turn.autoHandoff.elapsed_ms,
             tool_steps: turn.completedToolSteps,
           });
-          const wsTitle = createdTask.workspace_title || core.desktopProfile?.()?.botName || '';
-          const replyText = formatAutoHandoffReply({
-            subject: createdTask.subject,
-            workspaceTitle: wsTitle,
-            holdingPublished: turn.holdingPublished,
-          });
-          core.publish(run.id, replyText);
+          core.completeQuietly(run.id, 'auto_handoff_to_background_task');
           return;
         }
         if (turn.failure) {

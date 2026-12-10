@@ -1,6 +1,6 @@
 {
   "name": "@personal-agent/init",
-  "version": "0.3.53",
+  "version": "0.3.59",
   "private": true,
   "type": "module",
   "description": "Personal Agent silent bootstrap, path resolution, and kernel version reconciliation",

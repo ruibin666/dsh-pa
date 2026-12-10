@@ -266,7 +266,8 @@ export class ImRuntime {
           if (att?.id) parts.push({ type: 'attachment', attachment: att, message_id: messageId });
         }
       }
-      this.store.enqueue(c.id, item.seq, item.run_id, parts);
+      const groupId = item.kind === 'holding' ? `${item.run_id}:holding` : item.run_id;
+      this.store.enqueue(c.id, item.seq, groupId, parts);
     }
   }
 

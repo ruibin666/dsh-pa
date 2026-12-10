@@ -92,6 +92,7 @@ test('foreground auto-hands off slow chat run after autoHandoffMs with completed
   const runner = createDshForegroundRunner(ctx, core, {
     tasks: fakeTasks,
     autoHandoffMs: 80,
+    softHandoffGraceMs: 0,
     quickResponseTimeoutMs: 0,
   });
 
@@ -110,9 +111,7 @@ test('foreground auto-hands off slow chat run after autoHandoffMs with completed
 
     const history = core.history();
     const reply = history.find(m => m.role === 'assistant');
-    assert.ok(reply, 'Foreground should publish a handoff confirmation reply');
-    assert.match(reply.content, /后台任务/);
-    assert.match(reply.content, /DS Dot/);
+    assert.equal(reply, undefined, 'Auto-handoff should complete quietly without publishing a robotic handoff message');
   } finally {
     await runner.close();
     core.close();
@@ -145,6 +144,7 @@ test('reserved autoHandoffMaxSteps triggers auto-handoff when explicitly configu
     tasks: fakeTasks,
     autoHandoffMs: 0,
     autoHandoffMaxSteps: 2,
+    softHandoffGraceMs: 0,
     quickResponseTimeoutMs: 0,
   });
 
@@ -204,6 +204,78 @@ test('auto-handoff does not duplicate task if foreground already called start_ba
     assert.equal(startedTasks.length, 0, 'Should not auto-start a second background task');
     const reply = core.history().find(m => m.role === 'assistant');
     assert.equal(reply?.content, '已经交给后台任务跑了。');
+  } finally {
+    await runner.close();
+    core.close();
+    rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('task.watchdog skips quietly when task is already settled and reschedules when still active', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'pa-task-watchdog-'));
+  const core = new Core({ home });
+  const rescheduled = [];
+  let followupCalls = 0;
+  let currentStatus = 'completed';
+  const fakeTasks = {
+    get(id) {
+      return {
+        id,
+        subject: 'Long research',
+        status: currentStatus,
+        progress_text: currentStatus === 'waiting_user' ? 'Need API key' : '',
+        next_step: currentStatus === 'waiting_user' ? 'Ask user for API key' : '',
+        updated_at: new Date().toISOString(),
+      };
+    },
+    scheduleWatchdog(id, opts) {
+      rescheduled.push({ id, ...opts });
+      return true;
+    },
+  };
+
+  const { ctx } = createMockHarness({
+    async onFollowup({ bus, session, resolveIdle }) {
+      followupCalls += 1;
+      setTimeout(() => {
+        bus.emit('session/event', session, {
+          type: 'assistant/message',
+          data: { message: { content: [{ type: 'text', text: '后台任务需要你提供 API Key 才能继续。' }] } },
+        });
+        resolveIdle();
+      }, 0);
+    },
+  });
+
+  const runner = createDshForegroundRunner(ctx, core, {
+    tasks: fakeTasks,
+    autoHandoffMs: 0,
+    quickResponseTimeoutMs: 0,
+  });
+
+  try {
+    // 1. Settled task -> completes quietly without invoking model
+    core.postEvent({
+      source: 'tasks',
+      payload: { type: 'task.watchdog', task_id: 'task-wd-1', check_index: 1 },
+    });
+    const run1 = core.claim();
+    await runner.execute(run1, new AbortController().signal);
+    assert.equal(followupCalls, 0);
+    assert.equal(rescheduled.length, 0);
+
+    // 2. Active (waiting_user) task -> reschedules next watchdog and invokes foreground review
+    currentStatus = 'waiting_user';
+    core.postEvent({
+      source: 'tasks',
+      payload: { type: 'task.watchdog', task_id: 'task-wd-1', check_index: 1 },
+    });
+    const run2 = core.claim();
+    await runner.execute(run2, new AbortController().signal);
+    assert.equal(followupCalls, 1);
+    assert.deepEqual(rescheduled, [{ id: 'task-wd-1', checkIndex: 2 }]);
+    const reply = core.history().find(m => m.role === 'assistant');
+    assert.match(reply?.content ?? '', /API Key/);
   } finally {
     await runner.close();
     core.close();

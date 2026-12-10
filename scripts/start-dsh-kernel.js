@@ -96,6 +96,7 @@ export function buildKernelPatch({ home, accountId = 'default', botId = 'main', 
   const approvalsUrl = resolvePluginEntry('@personal-agent/approvals', baseDir);
   const tasksUrl = resolvePluginEntry('@personal-agent/tasks', baseDir);
   const proactiveUrl = resolvePluginEntry('@personal-agent/proactive', baseDir);
+  const dreamingUrl = resolvePluginEntry('@personal-agent/dreaming', baseDir);
   const imUrl = resolvePluginEntry('@personal-agent/im', baseDir);
   const foregroundUrl = resolvePluginEntry('@personal-agent/foreground', baseDir);
   const stateUrl = resolvePluginEntry('@personal-agent/state', baseDir);
@@ -179,6 +180,8 @@ export function buildKernelPatch({ home, accountId = 'default', botId = 'main', 
     `      name: ${JSON.stringify(tasksUrl)}`,
     '    - id: pa-proactive',
     `      name: ${JSON.stringify(proactiveUrl)}`,
+    '    - id: pa-dreaming',
+    `      name: ${JSON.stringify(dreamingUrl)}`,
     '    - id: pa-im',
     `      name: ${JSON.stringify(imUrl)}`,
     '    - id: pa-foreground',

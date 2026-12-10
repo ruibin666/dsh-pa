@@ -11,11 +11,27 @@ export { TaskDriverRegistry, PLANNED_ENGINES } from './drivers/index.js';
 export { TaskExecutorHub } from './drivers/executor-hub.js';
 export { createDshDriver, defaultBotWorkspaceDir, resolveBotWorkspaceTitle } from './drivers/dsh.js';
 
+export const DEFAULT_TASK_WATCHDOG_MS = 180_000;
+
+export function resolveTaskWatchdogMs(optionMs, env = process.env) {
+  if (optionMs !== undefined && optionMs !== null) {
+    const n = Number(optionMs);
+    return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : DEFAULT_TASK_WATCHDOG_MS;
+  }
+  const raw = env?.PA_TASK_WATCHDOG_MS;
+  if (raw !== undefined && String(raw).trim() !== '') {
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? Math.trunc(n) : DEFAULT_TASK_WATCHDOG_MS;
+  }
+  return DEFAULT_TASK_WATCHDOG_MS;
+}
+
 export class TaskManager {
-  constructor(core, { ctx, runner, executorHub, drivers } = {}) {
+  constructor(core, { ctx, runner, executorHub, drivers, watchdogDelayMs } = {}) {
     this.core = core;
     this.ctx = ctx;
     this.customRunner = runner;
+    this.watchdogDelayMs = resolveTaskWatchdogMs(watchdogDelayMs);
     this.executorHub = executorHub ?? new TaskExecutorHub();
     this.drivers = new TaskDriverRegistry();
     this.drivers.register(createDshDriver({ executorHub: this.executorHub }));
@@ -77,6 +93,12 @@ export class TaskManager {
     if (!cols.includes('execution_mode')) {
       this.db.exec("ALTER TABLE tasks ADD COLUMN execution_mode TEXT NOT NULL DEFAULT '';");
     }
+    if (!cols.includes('attachment_ids')) {
+      this.db.exec("ALTER TABLE tasks ADD COLUMN attachment_ids TEXT NOT NULL DEFAULT '[]';");
+    }
+    if (!cols.includes('recent_steps')) {
+      this.db.exec("ALTER TABLE tasks ADD COLUMN recent_steps TEXT NOT NULL DEFAULT '[]';");
+    }
     // Mark interrupted running tasks from previous process as failed so they do not silently replay,
     // and bump version so startup compensation delivers the failure notice once.
     const now = new Date().toISOString();
@@ -97,7 +119,7 @@ export class TaskManager {
       workspace_title: resolveBotWorkspaceTitle(this.core),
     });
   }
-  start({ subject, instruction, engine = 'dsh', cwd = '', workspace_title = '' } = {}) {
+  start({ subject, instruction, engine = 'dsh', cwd = '', workspace_title = '', attachment_ids = [] } = {}) {
     if (typeof subject !== 'string' || !subject.trim() || subject.length > 200) throw new CoreError('invalid_task_subject');
     if (typeof instruction !== 'string' || !instruction.trim() || instruction.length > 16000) throw new CoreError('invalid_task_instruction');
     const cleanEngine = typeof engine === 'string' && engine.trim() ? engine.trim().toLowerCase() : 'dsh';
@@ -107,16 +129,50 @@ export class TaskManager {
     const resolvedTitle = typeof workspace_title === 'string' && workspace_title.trim()
       ? workspace_title.trim().slice(0, 120)
       : resolveBotWorkspaceTitle(this.core);
+    const cleanAttachmentIds = Array.isArray(attachment_ids)
+      ? [...new Set(attachment_ids.filter(v => typeof v === 'string' && v.trim()).map(v => v.trim()))].slice(0, 16)
+      : [];
     const id = randomUUID();
     const sessionId = `session-${id}`;
     const now = new Date().toISOString();
     this.db.prepare(
-      "INSERT INTO tasks(id,subject,instruction,session_id,engine,external_session_id,cwd,workspace_id,workspace_title,execution_mode,status,version,progress_text,next_step,notified_version,followup_input,pending_approval_json,created_at,updated_at) VALUES(?,?,?,?,?,'',?,'',?,'','queued',1,'','',0,'','',?,?)",
-    ).run(id, subject.trim(), instruction.trim(), sessionId, cleanEngine, resolvedCwd, resolvedTitle, now, now);
+      "INSERT INTO tasks(id,subject,instruction,session_id,engine,external_session_id,cwd,workspace_id,workspace_title,execution_mode,attachment_ids,recent_steps,status,version,progress_text,next_step,notified_version,followup_input,pending_approval_json,created_at,updated_at) VALUES(?,?,?,?,?,'',?,'',?,'',?,'[]','queued',1,'','',0,'','',?,?)",
+    ).run(id, subject.trim(), instruction.trim(), sessionId, cleanEngine, resolvedCwd, resolvedTitle, JSON.stringify(cleanAttachmentIds), now, now);
     const task = this.get(id);
     this._emitTaskState(task);
     this.launch(task);
+    this.scheduleWatchdog(task.id, { checkIndex: 1 });
     return this.get(id);
+  }
+  scheduleWatchdog(id, { checkIndex = 1, delayMs = this.watchdogDelayMs } = {}) {
+    const ms = Number(delayMs);
+    if (!Number.isFinite(ms) || ms <= 0) return false;
+    let task;
+    try { task = this.get(id); } catch { return false; }
+    if (!task || !['queued', 'running', 'waiting_user'].includes(task.status)) return false;
+    const idx = Math.max(1, Math.trunc(Number(checkIndex) || 1));
+    const eligibleAt = new Date(Date.now() + ms).toISOString();
+    const eventId = `task_wd_${task.id.replace(/[^a-zA-Z0-9_-]/g, '')}_v${task.version}_c${idx}`.slice(0, 80);
+    try {
+      this.core.postEvent({
+        id: eventId,
+        source: 'tasks',
+        wake: true,
+        eligible_at: eligibleAt,
+        payload: {
+          type: 'task.watchdog',
+          task_id: task.id,
+          engine: task.engine || 'dsh',
+          subject: task.subject,
+          status: task.status,
+          version: Number(task.version ?? 1),
+          check_index: idx,
+        },
+      });
+      return true;
+    } catch {
+      return false;
+    }
   }
   _emitTaskState(task) {
     if (!task) return;
@@ -224,6 +280,104 @@ export class TaskManager {
     }
     return { active, recent_outcomes: recentOutcomes, status_by_id: statusById };
   }
+  recordProgress(id, { step = null, progress_text = '', blocked_approval = null } = {}) {
+    const current = this.db.prepare('SELECT * FROM tasks WHERE id=?').get(id);
+    if (!current || !['queued', 'running', 'waiting_user'].includes(current.status)) return false;
+    let steps = [];
+    try { steps = JSON.parse(current.recent_steps || '[]'); } catch { steps = []; }
+    if (!Array.isArray(steps)) steps = [];
+    if (step && typeof step === 'object') {
+      steps.push({
+        at: typeof step.at === 'string' ? step.at : new Date().toISOString(),
+        kind: String(step.kind ?? 'step').slice(0, 40),
+        tool: typeof step.tool === 'string' ? step.tool.slice(0, 80) : undefined,
+        isError: step.isError ? true : undefined,
+        summary: String(step.summary ?? '').slice(0, 600),
+      });
+      if (steps.length > 20) steps = steps.slice(-20);
+    }
+    const nextProgress = typeof progress_text === 'string' && progress_text.trim()
+      ? progress_text.trim().slice(0, 8000)
+      : current.progress_text;
+    const now = new Date().toISOString();
+    if (blocked_approval && typeof blocked_approval === 'object') {
+      const reason = String(blocked_approval.reason ?? blocked_approval.summary ?? '等待用户审批').slice(0, 1000);
+      const tool = String(blocked_approval.tool ?? '').slice(0, 80);
+      const summary = tool ? `后台任务等待审批（${tool}）：${reason}` : `后台任务等待审批：${reason}`;
+      steps.push({ at: now, kind: 'approval_blocked', tool: tool || undefined, summary: summary.slice(0, 600) });
+      if (steps.length > 20) steps = steps.slice(-20);
+      this.db.prepare('UPDATE tasks SET recent_steps=?,progress_text=?,next_step=?,updated_at=? WHERE id=?').run(
+        JSON.stringify(steps), summary.slice(0, 8000), reason, now, id,
+      );
+      const eventId = `task_blk_${current.id.replace(/[^a-zA-Z0-9_-]/g, '')}_${Date.now()}`.slice(0, 80);
+      try {
+        this.core.postEvent({
+          id: eventId,
+          source: 'tasks',
+          payload: {
+            type: 'task.callback',
+            task_id: current.id,
+            engine: current.engine || 'dsh',
+            subject: current.subject,
+            status: 'waiting_user',
+            summary,
+            next_step: reason,
+            ...(current.external_session_id ? { external_session_id: current.external_session_id } : {}),
+            ...(current.workspace_title ? { workspace_title: current.workspace_title } : {}),
+            ...(current.execution_mode ? { execution_mode: current.execution_mode } : {}),
+          },
+        });
+      } catch {}
+      return true;
+    }
+    this.db.prepare('UPDATE tasks SET recent_steps=?,progress_text=?,updated_at=? WHERE id=?').run(
+      JSON.stringify(steps), nextProgress, now, id,
+    );
+    return true;
+  }
+  getDetail(id) {
+    const task = this.get(id);
+    let attachmentIds = [];
+    try { attachmentIds = JSON.parse(task.attachment_ids || '[]'); } catch { attachmentIds = []; }
+    let recentSteps = [];
+    try { recentSteps = JSON.parse(task.recent_steps || '[]'); } catch { recentSteps = []; }
+    const attachments = (Array.isArray(attachmentIds) ? attachmentIds : []).map(attId => {
+      try {
+        const meta = this.core.attachment(attId);
+        return {
+          id: attId,
+          name: meta.name,
+          media_type: meta.media_type,
+          size: meta.size,
+          path: join(this.core.attachmentDir, `${attId}.bin`),
+        };
+      } catch {
+        return { id: attId, missing: true };
+      }
+    });
+    const createdMs = Date.parse(task.created_at);
+    const updatedMs = Date.parse(task.updated_at);
+    return {
+      id: task.id,
+      subject: task.subject,
+      instruction: task.instruction,
+      status: task.status,
+      version: Number(task.version ?? 1),
+      engine: task.engine || 'dsh',
+      execution_mode: task.execution_mode || '',
+      cwd: task.cwd || '',
+      workspace_title: task.workspace_title || '',
+      external_session_id: task.external_session_id || task.session_id || '',
+      progress_text: task.progress_text || '',
+      next_step: task.next_step || '',
+      followup_input: task.followup_input || '',
+      attachments,
+      recent_steps: Array.isArray(recentSteps) ? recentSteps : [],
+      created_at: task.created_at,
+      updated_at: task.updated_at,
+      elapsed_ms: Number.isFinite(createdMs) && Number.isFinite(updatedMs) ? Math.max(0, updatedMs - createdMs) : 0,
+    };
+  }
   updateMeta(id, patch = {}) {
     const fields = [];
     const values = [];
@@ -258,6 +412,7 @@ export class TaskManager {
     const updated = this.get(id);
     this._emitTaskState(updated);
     this.launch(updated);
+    this.scheduleWatchdog(updated.id, { checkIndex: 1 });
     return this.get(id);
   }
   resumeFromApproval(approvalRecord, { decision, note = '' } = {}) {
@@ -340,6 +495,7 @@ export class TaskManager {
             ctx: this.ctx,
             db: this.db,
             updateMeta: patch => this.updateMeta(task.id, patch),
+            reportProgress: patch => this.recordProgress(task.id, patch),
           });
         }
         this.settle(task.id, runVersion, result);
@@ -439,12 +595,17 @@ export function attachTasks(core, gateway, options = {}) {
     core.registerContext('tasks', () => manager.contextSummary()),
     core.registerTool({
       name: 'start_background_task',
-      description: 'Delegate long-running or asynchronous work to an independent background agent session (default engine: dsh, attached to the Bot workspace in Desktop). Its result returns automatically when done.',
+      description: 'Delegate long-running, multi-step, or heavy work to an independent background agent session (default engine: dsh). YOU compose the task brief yourself: write a clear, self-contained instruction covering (1) goal & user intent, (2) known facts, constraints & any clues already found, (3) expected deliverables & verification criteria. Pass attachment_ids if the background agent needs files/images from this conversation. The background agent can also query foreground history/attachments/profile on demand. After calling this tool, do not send a robotic handoff message; call finish_quietly unless you have something substantive to tell the user.',
       parameters: {
         type: 'object',
         properties: {
           subject: { type: 'string', description: 'Short title for the background task.' },
-          instruction: { type: 'string', description: 'Complete, self-contained instructions and expected deliverables.' },
+          instruction: { type: 'string', description: 'Self-contained brief composed by you: goal, known facts/clues, constraints, deliverables, and acceptance criteria.' },
+          attachment_ids: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'Optional attachment IDs from the conversation to hand over to the background task.',
+          },
           engine: {
             type: 'string',
             enum: ['dsh', 'codex', 'claude', 'antigravity'],
@@ -456,6 +617,19 @@ export function attachTasks(core, gateway, options = {}) {
         additionalProperties: false,
       },
       execute: args => manager.start(args),
+    }),
+    core.registerTool({
+      name: 'get_background_task',
+      description: 'Read full live details of any background task by id (queued, running, waiting_user, completed, failed, or cancelled), including its instruction, progress, next_step, attachments, and recent execution steps.',
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'Background task id.' },
+        },
+        required: ['id'],
+        additionalProperties: false,
+      },
+      execute: args => manager.getDetail(args.id),
     }),
     core.registerTool({
       name: 'list_background_tasks',
@@ -512,10 +686,78 @@ export function attachTasks(core, gateway, options = {}) {
       }),
       gateway.registerRoute({
         method: 'POST',
+        path: /^\/api\/v1\/tasks\/executor\/jobs\/([a-zA-Z0-9_-]{1,80})\/progress$/,
+        handler: ({ match, body }) => manager.executorHub.reportProgress(match[1], body),
+      }),
+      gateway.registerRoute({
+        method: 'POST',
         path: /^\/api\/v1\/tasks\/executor\/jobs\/([a-zA-Z0-9_-]{1,80})\/complete$/,
         handler: ({ match, body }) => manager.executorHub.complete(match[1], body),
       }),
+      gateway.registerRoute({
+        method: 'GET',
+        path: '/api/v1/tasks/context/history',
+        handler: ({ url }) => {
+          const limit = Math.max(1, Math.min(50, Number(url.searchParams.get('limit')) || 20));
+          const q = String(url.searchParams.get('query') ?? '').trim().toLowerCase();
+          const history = typeof core.completedHistory === 'function' ? core.completedHistory() : (core.history?.() ?? []);
+          const filtered = q ? history.filter(m => String(m.content ?? '').toLowerCase().includes(q)) : history;
+          const items = filtered.slice(-limit).map(m => ({
+            seq: m.seq,
+            role: m.role,
+            kind: m.kind,
+            content: String(m.content ?? '').slice(0, 1200),
+            created_at: m.created_at,
+            ...(Array.isArray(m.attachments) && m.attachments.length ? { attachments: m.attachments.map(a => ({ id: a.id, name: a.name, media_type: a.media_type })) } : {}),
+          }));
+          return { count: items.length, items };
+        },
+      }),
+      gateway.registerRoute({
+        method: 'GET',
+        path: '/api/v1/tasks/context/attachments',
+        handler: ({ url }) => {
+          const limit = Math.max(1, Math.min(50, Number(url.searchParams.get('limit')) || 15));
+          const rows = core.db?.prepare?.(
+            'SELECT id, name, media_type, size, created_at FROM attachments ORDER BY created_at DESC LIMIT ?',
+          )?.all(limit) ?? [];
+          const items = rows.map(r => ({
+            id: r.id,
+            name: r.name,
+            media_type: r.media_type,
+            size: Number(r.size ?? 0),
+            path: join(core.attachmentDir, `${r.id}.bin`),
+            created_at: r.created_at,
+          }));
+          return { count: items.length, items };
+        },
+      }),
+      gateway.registerRoute({
+        method: 'GET',
+        path: '/api/v1/tasks/context/profile',
+        handler: () => ({
+          bot_id: core.botId,
+          workspace_dir: defaultBotWorkspaceDir(core),
+          profile: core.desktopProfile?.() ?? {},
+        }),
+      }),
+      gateway.registerRoute({
+        method: 'GET',
+        path: '/api/v1/tasks/context/memory',
+        handler: ({ url }) => {
+          const q = String(url.searchParams.get('query') ?? '').trim().toLowerCase();
+          let summary = '';
+          try {
+            const memory = manager.ctx?.get?.('paMemory') ?? manager.ctx?.paMemory;
+            summary = String(memory?.accountBackgroundSummary?.() ?? '').trim();
+          } catch {}
+          if (!q) return { text: summary || '(no account memory recorded)' };
+          const matched = summary.split('\n').filter(line => line.toLowerCase().includes(q));
+          return { text: matched.length ? matched.join('\n') : '(no matching memory entries)' };
+        },
+      }),
       gateway.registerRoute({ method: 'GET', path: '/api/v1/tasks', handler: ({ url }) => ({ items: manager.list({ status: url.searchParams.get('status') ?? 'all' }) }) }),
+      gateway.registerRoute({ method: 'GET', path: /^\/api\/v1\/tasks\/([a-zA-Z0-9_-]{1,80})$/, handler: ({ match }) => manager.getDetail(match[1]) }),
       gateway.registerRoute({ method: 'POST', path: '/api/v1/tasks', handler: ({ body }) => ({ status: 201, body: manager.start(body) }) }),
       gateway.registerRoute({ method: 'POST', path: /^\/api\/v1\/tasks\/([a-zA-Z0-9_-]{1,80})\/update$/, handler: ({ match, body }) => manager.update(match[1], body) }),
       gateway.registerRoute({ method: 'POST', path: /^\/api\/v1\/tasks\/([a-zA-Z0-9_-]{1,80})\/cancel$/, handler: ({ match }) => manager.cancel(match[1]) }),

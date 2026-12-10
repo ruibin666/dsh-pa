@@ -1,6 +1,6 @@
 {
   "name": "@personal-agent/client",
-  "version": "0.3.53",
+  "version": "0.3.59",
   "private": true,
   "type": "module",
   "description": "多端统一客户端 SDK",

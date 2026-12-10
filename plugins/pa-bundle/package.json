@@ -1,6 +1,6 @@
 {
   "name": "@personal-agent/dsh-bundle",
-  "version": "0.3.53",
+  "version": "0.3.59",
   "type": "module",
   "description": "Personal Agent Desktop bridge and independent kernel bundle",
   "main": "./src/plugin.js",
@@ -30,6 +30,7 @@
     "@personal-agent/approvals": "file:../pa-approvals",
     "@personal-agent/timers": "file:../pa-timers",
     "@personal-agent/proactive": "file:../pa-proactive",
+    "@personal-agent/dreaming": "file:../pa-dreaming",
     "@personal-agent/im": "file:../pa-im",
     "@personal-agent/state": "file:../pa-state",
     "@personal-agent/activity": "file:../pa-activity",

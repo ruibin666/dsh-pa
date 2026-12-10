@@ -1,6 +1,6 @@
 {
   "name": "@personal-agent/state",
-  "version": "0.3.53",
+  "version": "0.3.59",
   "private": true,
   "type": "module",
   "description": "Personal Agent Bot 第一层统一状态机（汇总 Core/Foreground/Tasks/Approvals 事实并提供快照与 SSE 订阅）",
